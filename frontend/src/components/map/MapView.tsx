@@ -5,6 +5,7 @@ import type { AlertOut, AoiOut, GeoJsonFeatureCollection, RunDetailOut } from '.
 import { useUiStore } from '../../store/uiStore';
 import { TierBadge } from '../alerts/Badges';
 import { nepalEvent } from '../../data/nepalEvent';
+import { AlertPopup } from './AlertPopup';
 
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -13,7 +14,11 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-const tierColor = { watch: '#f46036', alert: '#d7263d', critical: '#8b0000' };
+// Lifted severity hues. The specification's values assume a white basemap;
+// against dark tiles #8b0000 is indistinguishable from the terrain, so these
+// are the same three steps raised into legibility. Ordering and meaning are
+// unchanged, and the popup still names the tier in text.
+const tierColor = { watch: '#ffa04d', alert: '#ff6b6b', critical: '#ff3b3b' };
 
 function FocusAlert({ alerts }: { alerts: AlertOut[] }) {
   const map = useMap();
@@ -57,6 +62,7 @@ export function MapView({
   ndviUrl,
   forestMaskUrl,
   opacity,
+  onOpenAlert,
 }: {
   aois: AoiOut[];
   alerts: AlertOut[];
@@ -67,6 +73,7 @@ export function MapView({
   ndviUrl?: string;
   forestMaskUrl?: string;
   opacity: number;
+  onOpenAlert: (alert: AlertOut) => void;
 }) {
   const showAlerts = useUiStore((state) => state.showAlerts);
   const showSatellite = useUiStore((state) => state.showSatellite);
@@ -84,11 +91,23 @@ export function MapView({
   return (
     <MapContainer center={[22.84, 82.81]} zoom={11} className="h-full w-full">
       <LayersControl position="topright">
-        <LayersControl.BaseLayer checked name="OpenStreetMap">
-          <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        {/* Dark basemap first: a light tile layer inside a dark shell is a
+            glaring white rectangle, and it also washes out the detection
+            overlays drawn on top of it. The light and satellite layers stay
+            available for anyone who wants them. */}
+        <LayersControl.BaseLayer checked name="Dark terrain">
+          <TileLayer
+            attribution="&copy; OpenStreetMap contributors &copy; CARTO"
+            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+            subdomains="abcd"
+            maxZoom={20}
+          />
         </LayersControl.BaseLayer>
-        <LayersControl.BaseLayer name="Esri World Imagery">
+        <LayersControl.BaseLayer name="Satellite">
           <TileLayer attribution="Tiles &copy; Esri" url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+        </LayersControl.BaseLayer>
+        <LayersControl.BaseLayer name="OpenStreetMap">
+          <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         </LayersControl.BaseLayer>
         {showSatellite && satelliteUrl && satelliteBounds && (
           <LayersControl.Overlay checked name="Live GEE composite">
@@ -98,25 +117,33 @@ export function MapView({
       </LayersControl>
       <FitSelectedAoi aois={aois} />
       {aois.map((aoi) => (
-        <GeoJSON key={aoi.id} data={aoi.geometry} style={{ color: aoi.active ? '#0f172a' : '#94a3b8', weight: 2, fillOpacity: 0.03 }} />
+        <GeoJSON key={aoi.id} data={aoi.geometry} style={{ color: aoi.active ? '#7dd3fc' : '#64717f', weight: 2, fillOpacity: 0.04, dashArray: aoi.active ? undefined : '5 4' }} />
       ))}
-      {showAlerts && alertGeoJson && (
-        <GeoJSON
-          data={alertGeoJson}
-          style={(feature) => ({
-            color: tierColor[(feature?.properties?.tier as keyof typeof tierColor) ?? 'watch'],
-            weight: 2,
-            fillOpacity: 0.28,
-          })}
-          onEachFeature={(feature, layer) => {
-            const alert = alerts.find((item) => item.id === feature.properties?.id);
-            if (!alert) return;
-            const popup = document.createElement('div');
-            popup.innerHTML = `<strong>${alert.area_ha.toFixed(1)} ha</strong><br/>Confidence ${Math.round(alert.confidence * 100)}%<br/>NDVI drop ${alert.ndvi_drop_mean.toFixed(2)}<br/>${new Date(alert.detected_at).toLocaleDateString('en-IN')}`;
-            layer.bindPopup(popup);
-          }}
-        />
-      )}
+      {showAlerts && alertGeoJson?.features.map((feature) => {
+        const alert = alerts.find((item) => item.id === feature.properties?.id);
+        const tier = (feature.properties?.tier as keyof typeof tierColor) ?? 'watch';
+        // One layer per feature, rather than a single GeoJSON with
+        // `bindPopup(innerHTML)`: a string popup cannot carry the review
+        // handlers the popup needs, so the actions were previously missing.
+        return (
+          <GeoJSON
+            key={(feature.properties?.id as string) ?? JSON.stringify(feature.geometry)}
+            data={feature}
+            style={{
+              color: tierColor[tier],
+              weight: 2,
+              fillOpacity: alert?.status === 'false_positive' ? 0.08 : 0.28,
+              dashArray: alert?.status === 'false_positive' ? '4 3' : undefined,
+            }}
+          >
+            {alert && (
+              <Popup minWidth={232}>
+                <AlertPopup alert={alert} onOpenDetails={onOpenAlert} />
+              </Popup>
+            )}
+          </GeoJSON>
+        );
+      })}
       {showLossOverlay && latestRun?.overlay_url && overlayBounds && (
         <ImageOverlay url={latestRun.overlay_url} bounds={overlayBounds} opacity={opacity / 100} />
       )}
@@ -145,11 +172,27 @@ export function MapView({
 }
 
 export function SeverityLegend() {
+  // Swatch plus text label plus range. The hues alone are measurably
+  // inseparable (Watch against Alert is ΔE 11.7 at normal vision), so the
+  // written label is load-bearing, not decoration.
+  const rows = [
+    { tier: 'watch' as const, label: 'Watch', range: '0.5–1 ha' },
+    { tier: 'alert' as const, label: 'Alert', range: '1–10 ha' },
+    { tier: 'critical' as const, label: 'Critical', range: '> 10 ha' },
+  ];
   return (
-    <div className="space-y-2 text-sm">
-      <div className="flex items-center justify-between"><TierBadge tier="watch" /><span className="text-muted">0.5-1 ha</span></div>
-      <div className="flex items-center justify-between"><TierBadge tier="alert" /><span className="text-muted">1-10 ha</span></div>
-      <div className="flex items-center justify-between"><TierBadge tier="critical" /><span className="text-muted">&gt;10 ha</span></div>
-    </div>
+    <ul className="space-y-1">
+      {rows.map(({ tier, label, range }) => (
+        <li key={tier} className="flex items-center gap-2 text-[13px]">
+          <span
+            aria-hidden
+            className="h-3 w-3 shrink-0 rounded-[3px] ring-1 ring-inset ring-white/15"
+            style={{ background: tierColor[tier] }}
+          />
+          <span className="flex-1 text-text-secondary">{label}</span>
+          <span className="num text-[11px] text-faint">{range}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

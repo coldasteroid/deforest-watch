@@ -55,3 +55,39 @@ def test_compare_route_returns_overlay_urls():
     body = response.json()
     assert body["overlay_url"].startswith("/api/compare/")
     assert client.get(body["overlay_url"]).headers["content-type"] == "image/png"
+
+
+def test_csv_export_quotes_fields_that_contain_separators():
+    """An AOI name with a comma must not shift the row's later columns.
+
+    The export previously hand-joined values with ",", so a region named
+    "Hasdeo Aranya, PEKB" produced a 15-column row whose tier, status and
+    area all read one position to the right of their header.
+    """
+    import csv as csv_module
+    from io import StringIO as _StringIO
+    from deforestwatch.api.main import CSV_COLUMNS, alerts_to_csv
+
+    item = {
+        "id": "a1", "aoi_name": 'Hasdeo Aranya, "PEKB" block', "tier": "critical",
+        "status": "new", "area_ha": 87.6, "confidence": 0.91, "ndvi_drop_mean": 0.42,
+        "centroid": {"lat": 22.84, "lon": 82.81}, "detected_at": "2026-11-15T00:00:00+00:00",
+        "run_id": "r1", "times_seen": 2, "deliveries": {"sms": 3, "email": 4},
+    }
+    rows = list(csv_module.reader(_StringIO(alerts_to_csv([item]))))
+    assert rows[0] == CSV_COLUMNS
+    assert len(rows[1]) == len(CSV_COLUMNS)
+    assert rows[1][1] == 'Hasdeo Aranya, "PEKB" block'
+    assert rows[1][2] == "critical"
+    assert rows[1][4] == "87.6"
+
+
+def test_csv_export_accepts_the_same_filters_as_the_alert_list():
+    """The export must narrow to what the filter bar selects.
+
+    It previously took no query parameters at all and dumped every alert, so
+    the downloaded file never matched the filtered table it came from.
+    """
+    schema = app.openapi()["paths"]["/api/alerts/export.csv"]["get"]
+    names = {parameter["name"] for parameter in schema.get("parameters", [])}
+    assert {"aoi_id", "tier", "status", "since", "until", "search", "sort", "order"} <= names

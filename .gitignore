@@ -54,3 +54,9 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Vendored agent skills. `.claude/skills/ui-ux-pro-max` is ~4 MB of CSV data
+# fetched from its upstream repository, and `.claude/skills/premium-frontend-ui`
+# is a symlink into `.agents/`. Both are reinstallable, so the lockfile and the
+# small `.agents/` copy are tracked instead. See docs/PHASE-STATUS.md.
+.claude/

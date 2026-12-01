@@ -22,6 +22,8 @@ import type {
   TimeseriesResponse,
 } from './types';
 
+import { readApiKey } from '../utils/storage';
+
 const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete']);
 
 export const api = axios.create({
@@ -31,7 +33,7 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   if (config.method && WRITE_METHODS.has(config.method.toLowerCase())) {
-    const key = localStorage.getItem('dw_api_key');
+    const key = readApiKey();
     if (key) config.headers.set('X-API-Key', key);
   }
   return config;
@@ -75,10 +77,37 @@ export const client = {
   sdgMetrics: (aoi_id?: string) => get<SdgMetrics>('/metrics/sdg', { params: { aoi_id } }),
   timeseries: (aoi_id?: string) => get<TimeseriesResponse>('/metrics/timeseries', { params: { aoi_id, bucket: 'year' } }),
   models: () => get<Paginated<ModelOut>>('/models'),
-  feedback: (id: string, verdict: 'verified' | 'false_positive', note?: string) =>
-    api.post<AlertOut>(`/alerts/${id}/feedback`, { verdict, note, author: 'Aditya' }).then((res) => res.data),
+  feedback: (id: string, verdict: 'verified' | 'false_positive', note?: string, author = 'dashboard') =>
+    api.post<AlertOut>(`/alerts/${id}/feedback`, { verdict, note, author }).then((res) => res.data),
   resolve: (id: string, data: ResolveRequest = {}) =>
     api.post<AlertOut>(`/alerts/${id}/resolve`, data).then((res) => res.data),
+};
+
+/**
+ * Download the CSV the current filters select.
+ *
+ * The previous implementation was a bare `<a href="/api/alerts/export.csv">`,
+ * which ignored both `VITE_API_URL` and every active filter, so the file never
+ * matched the table it was downloaded from. Fetching through the configured
+ * axios instance keeps the base URL and the filters in one place.
+ */
+export const downloadAlertsCsv = async (
+  params?: AlertFilters & { sort?: string; order?: string },
+) => {
+  const { limit: _limit, offset: _offset, ...exportParams } = params ?? {};
+  const response = await api.get<Blob>('/alerts/export.csv', {
+    params: exportParams,
+    responseType: 'blob',
+  });
+  const url = URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'deforestwatch-alerts.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Revoking immediately can cancel the download in Safari; one tick is enough.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 export type NormalizedApiError = { detail: string };

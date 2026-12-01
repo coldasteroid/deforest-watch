@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from datetime import datetime, timezone
-from io import BytesIO
+import csv
+from io import BytesIO, StringIO
 from pathlib import Path
 import re
 from typing import Annotated
@@ -544,15 +545,14 @@ def get_run(run_id: UUID, session: Session = Depends(db_session)) -> dict:
     return _run_detail(run, session)
 
 
-@app.get("/api/alerts")
-def list_alerts(aoi_id: UUID | None = None, tier: str | None = None,
-                alert_status: str | None = Query(default=None, alias="status"),
-                since: datetime | None = None, until: datetime | None = None,
-                bbox: str | None = None, search: str | None = None,
-                sort: str = "detected_at", order: str = "desc",
-                limit: int = Query(default=50, le=500), offset: int = 0,
-                session: Session = Depends(db_session)) -> dict:
-    query = session.query(Alert)
+def _apply_alert_filters(query, *, aoi_id=None, tier=None, alert_status=None,
+                         since=None, until=None, bbox=None, search=None):
+    """Apply the shared /api/alerts query filters.
+
+    The list, GeoJSON and CSV endpoints have to agree exactly: an export that
+    silently ignores the filter bar hands the operator a file that does not
+    match the table they were looking at.
+    """
     if aoi_id:
         query = query.filter(Alert.aoi_id == aoi_id)
     if tier:
@@ -574,6 +574,20 @@ def list_alerts(aoi_id: UUID | None = None, tier: str | None = None,
         except ValueError as exc:
             raise HTTPException(400, "bbox must be west,south,east,north") from exc
         query = query.filter(func.ST_Intersects(Alert.geom, from_shape(box(west, south, east, north), srid=4326)))
+    return query
+
+
+@app.get("/api/alerts")
+def list_alerts(aoi_id: UUID | None = None, tier: str | None = None,
+                alert_status: str | None = Query(default=None, alias="status"),
+                since: datetime | None = None, until: datetime | None = None,
+                bbox: str | None = None, search: str | None = None,
+                sort: str = "detected_at", order: str = "desc",
+                limit: int = Query(default=50, le=500), offset: int = 0,
+                session: Session = Depends(db_session)) -> dict:
+    query = _apply_alert_filters(session.query(Alert), aoi_id=aoi_id, tier=tier,
+                                 alert_status=alert_status, since=since, until=until,
+                                 bbox=bbox, search=search)
     total = query.count()
     sort_column = {"detected_at": Alert.detected_at, "area_ha": Alert.area_ha, "confidence": Alert.confidence}.get(sort)
     if sort_column is None or order not in {"asc", "desc"}:
@@ -607,43 +621,70 @@ def get_alert(alert_id: UUID, session: Session = Depends(db_session)) -> dict:
     }
 
 
-@app.get("/api/alerts/export.csv")
-def export_alerts_csv(session: Session = Depends(db_session)) -> Response:
-    lines = ["alert_id,aoi,tier,status,area_ha,confidence,ndvi_drop_mean,centroid_lat,centroid_lon,detected_at,run_id,times_seen,sms_sent,emails_sent"]
-    for alert in session.query(Alert).order_by(Alert.detected_at.desc()).all():
-        item = _alert_out(alert, session)
-        lines.append(",".join(str(value) for value in [
+CSV_COLUMNS = ["alert_id", "aoi", "tier", "status", "area_ha", "confidence",
+               "ndvi_drop_mean", "centroid_lat", "centroid_lon", "detected_at",
+               "run_id", "times_seen", "sms_sent", "emails_sent"]
+
+
+def alerts_to_csv(items: list[dict]) -> str:
+    """Serialise alert payloads to CSV.
+
+    Kept separate from the route so the quoting is testable without a
+    database. An AOI name is operator-supplied free text and may contain a
+    comma or a double quote; the previous `",".join(...)` wrote those straight
+    through, shifting every later column on that row by one.
+    """
+    buffer = StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(CSV_COLUMNS)
+    for item in items:
+        writer.writerow([
             item["id"], item["aoi_name"], item["tier"], item["status"], item["area_ha"],
             item["confidence"], item["ndvi_drop_mean"], item["centroid"]["lat"], item["centroid"]["lon"],
-            item["detected_at"], item["run_id"], item["times_seen"], item["deliveries"]["sms"], item["deliveries"]["email"],
-        ]))
-    return Response("\n".join(lines) + "\n", media_type="text/csv")
+            item["detected_at"], item["run_id"], item["times_seen"],
+            item["deliveries"]["sms"], item["deliveries"]["email"],
+        ])
+    return buffer.getvalue()
+
+
+@app.get("/api/alerts/export.csv")
+def export_alerts_csv(aoi_id: UUID | None = None, tier: str | None = None,
+                      alert_status: str | None = Query(default=None, alias="status"),
+                      since: datetime | None = None, until: datetime | None = None,
+                      bbox: str | None = None, search: str | None = None,
+                      sort: str = "detected_at", order: str = "desc",
+                      session: Session = Depends(db_session)) -> Response:
+    """Export the alerts the caller's filters select, in the order they sorted them.
+
+    This endpoint previously exported the whole table regardless of the query
+    string, so the file never matched the filtered view it was downloaded from.
+    Rows are written through csv.writer because an AOI name may contain a comma
+    or a quote, which hand-joining silently corrupts into extra columns.
+    """
+    query = _apply_alert_filters(session.query(Alert), aoi_id=aoi_id, tier=tier,
+                                 alert_status=alert_status, since=since, until=until,
+                                 bbox=bbox, search=search)
+    sort_column = {"detected_at": Alert.detected_at, "area_ha": Alert.area_ha,
+                   "confidence": Alert.confidence}.get(sort)
+    if sort_column is None or order not in {"asc", "desc"}:
+        raise HTTPException(400, "sort must be detected_at, area_ha or confidence and order must be asc or desc")
+    ordered = sort_column.asc() if order == "asc" else sort_column.desc()
+
+    body = alerts_to_csv([_alert_out(alert, session) for alert in query.order_by(ordered).all()])
+    return Response(body, media_type="text/csv", headers={
+        "Content-Disposition": 'attachment; filename="deforestwatch-alerts.csv"',
+    })
 
 
 @app.get("/api/alerts.geojson")
 def alerts_geojson(aoi_id: UUID | None = None, tier: str | None = None,
                    alert_status: str | None = Query(default=None, alias="status"),
                    since: datetime | None = None, until: datetime | None = None,
-                   bbox: str | None = None, session: Session = Depends(db_session)) -> dict:
-    query = session.query(Alert)
-    if aoi_id:
-        query = query.filter(Alert.aoi_id == aoi_id)
-    if tier:
-        query = query.filter(Alert.tier == tier)
-    if alert_status:
-        query = query.filter(Alert.status == alert_status)
-    if since:
-        query = query.filter(Alert.detected_at >= since)
-    if until:
-        query = query.filter(Alert.detected_at <= until)
-    if bbox:
-        try:
-            west, south, east, north = (float(value) for value in bbox.split(","))
-            if not west < east or not south < north:
-                raise ValueError
-        except ValueError as exc:
-            raise HTTPException(400, "bbox must be west,south,east,north") from exc
-        query = query.filter(func.ST_Intersects(Alert.geom, from_shape(box(west, south, east, north), srid=4326)))
+                   bbox: str | None = None, search: str | None = None,
+                   session: Session = Depends(db_session)) -> dict:
+    query = _apply_alert_filters(session.query(Alert), aoi_id=aoi_id, tier=tier,
+                                 alert_status=alert_status, since=since, until=until,
+                                 bbox=bbox, search=search)
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": mapping(to_shape(alert.geom)), "properties": {
             "id": str(alert.id), "tier": alert.tier.value if hasattr(alert.tier, "value") else alert.tier,

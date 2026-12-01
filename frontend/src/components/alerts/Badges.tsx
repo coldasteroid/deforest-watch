@@ -1,18 +1,31 @@
 import type { AlertStatus, AlertTier, RunStatus } from '../../api/types';
 
-const tierLabel: Record<AlertTier, string> = {
-  watch: 'Watch',
-  alert: 'Alert',
-  critical: 'Critical',
-};
+/**
+ * Severity, status and run-state badges.
+ *
+ * Every badge carries its text label. The skill's palette validator measures
+ * the three severity hues as inseparable — Watch against Alert is ΔE 11.7 at
+ * normal vision, under the 15 floor — so the word is what conveys the tier and
+ * the colour only reinforces it.
+ */
+
+const BASE =
+  'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold leading-5 whitespace-nowrap';
 
 export function TierBadge({ tier }: { tier: AlertTier }) {
   const style = {
-    watch: 'border-orange-300 bg-orange-50 text-orange-900',
-    alert: 'border-red-300 bg-red-50 text-red-800',
-    critical: 'border-red-900 bg-red-900 text-white',
+    watch: 'chip-watch',
+    alert: 'tone-red',
+    critical: 'chip-critical',
   }[tier];
-  return <span className={`inline-flex rounded px-2 py-1 text-xs font-semibold ${style}`}>{tierLabel[tier]}</span>;
+  const dot = { watch: 'bg-[--watch]', alert: 'bg-[--alert]', critical: 'bg-surface/80' }[tier];
+  const label = { watch: 'Watch', alert: 'Alert', critical: 'Critical' }[tier];
+  return (
+    <span className={`${BASE} ${style}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
+      {label}
+    </span>
+  );
 }
 
 export function StatusBadge({ status }: { status: AlertStatus }) {
@@ -23,12 +36,23 @@ export function StatusBadge({ status }: { status: AlertStatus }) {
     resolved: 'Resolved',
   };
   const style = {
-    new: 'border-blue-200 bg-blue-50 text-blue-800',
-    verified: 'border-green-200 bg-green-50 text-green-800',
-    false_positive: 'border-slate-200 bg-slate-100 text-slate-700',
-    resolved: 'border-slate-300 bg-white text-slate-700',
+    new: 'tone-blue',
+    verified: 'tone-green',
+    false_positive: 'tone-neutral',
+    resolved: 'tone-neutral',
   }[status];
-  return <span className={`inline-flex rounded border px-2 py-1 text-xs font-medium ${style}`}>{labels[status]}</span>;
+  const dot = {
+    new: 'bg-[--info]',
+    verified: 'bg-[--verified]',
+    false_positive: 'bg-[--false-positive]',
+    resolved: 'bg-[--resolved]',
+  }[status];
+  return (
+    <span className={`${BASE} ${style}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
+      {labels[status]}
+    </span>
+  );
 }
 
 export function RunStatusBadge({ status }: { status: RunStatus }) {
@@ -37,18 +61,28 @@ export function RunStatusBadge({ status }: { status: RunStatus }) {
     running: 'Running',
     succeeded: 'Succeeded',
     failed: 'Failed',
+    // Amber, informational. This is the normal outcome from mid-June to
+    // September, when monsoon cloud blocks every pass, and must not read as
+    // an error.
     skipped_no_clear_scene: 'No clear scene',
   };
   const style = {
-    queued: 'border-slate-200 bg-slate-100 text-slate-700',
-    running: 'border-blue-200 bg-blue-50 text-blue-800',
-    succeeded: 'border-green-200 bg-green-50 text-green-800',
-    failed: 'border-red-200 bg-red-50 text-red-800',
-    skipped_no_clear_scene: 'border-amber-200 bg-amber-50 text-amber-900',
+    queued: 'tone-neutral',
+    running: 'tone-blue',
+    succeeded: 'tone-green',
+    failed: 'tone-red',
+    skipped_no_clear_scene: 'tone-amber',
+  }[status];
+  const dot = {
+    queued: 'bg-faint',
+    running: 'bg-[--accent] motion-safe:animate-pulse-dot',
+    succeeded: 'bg-[--verified]',
+    failed: 'bg-[--danger]',
+    skipped_no_clear_scene: 'bg-[--warning]',
   }[status];
   return (
-    <span className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium ${style}`}>
-      {status === 'running' && <span className="h-1.5 w-1.5 rounded-full bg-blue-600" style={{ animation: 'pulseDot 1.4s infinite' }} />}
+    <span className={`${BASE} ${style}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
       {labels[status]}
     </span>
   );

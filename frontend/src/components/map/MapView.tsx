@@ -1,8 +1,8 @@
 import L from 'leaflet';
-import { useEffect, useRef } from 'react';
-import { GeoJSON, ImageOverlay, LayersControl, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet';
+import { useEffect, useRef, useState } from 'react';
+import { CircleMarker, GeoJSON, ImageOverlay, LayersControl, MapContainer, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { AlertOut, AoiOut, GeoJsonFeatureCollection, RunDetailOut } from '../../api/types';
-import { useUiStore } from '../../store/uiStore';
+import { ALL_REGIONS, useUiStore } from '../../store/uiStore';
 import { TierBadge } from '../alerts/Badges';
 
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
@@ -28,6 +28,60 @@ function FocusAlert({ alerts }: { alerts: AlertOut[] }) {
   return null;
 }
 
+/** Alerts a reviewer has dismissed are not findings; keep them off the map.
+ *
+ * They stay in the database, in `/api/alerts` and in the CSV export, where the
+ * status filter can bring them back. Drawing them here would have made the
+ * Aravalli generalisation failure -- 318 dismissed detections -- the largest
+ * red cluster on the map.
+ */
+function isLiveAlert(alert: { status: string }) {
+  return alert.status !== 'false_positive';
+}
+
+/** Track zoom so small detections can be drawn as markers when zoomed out. */
+function useZoomLevel(initial: number) {
+  const [zoom, setZoom] = useState(initial);
+  useMapEvents({ zoomend: (event) => setZoom(event.target.getZoom()) });
+  return zoom;
+}
+
+/** Alert centroids as fixed-pixel dots.
+ *
+ * Detections run from about 0.5 ha upward. At 10 m resolution that is roughly
+ * a 70 m square, which falls below one screen pixel once the map is pulled
+ * back past the AOI, so the polygons silently vanish and a region looks clean
+ * when it is not. These markers keep every alert visible at any zoom.
+ */
+function AlertMarkers({ alerts }: { alerts: AlertOut[] }) {
+  const zoom = useZoomLevel(11);
+  if (zoom > 12) return null;
+  return (
+    <>
+      {alerts.filter(isLiveAlert).map((alert) => (
+        <CircleMarker
+          key={alert.id}
+          center={[alert.centroid.lat, alert.centroid.lon]}
+          radius={alert.tier === 'critical' ? 7 : alert.tier === 'alert' ? 5 : 4}
+          pathOptions={{
+            color: tierColor[alert.tier],
+            fillColor: tierColor[alert.tier],
+            fillOpacity: 0.85,
+            weight: 2,
+          }}
+        >
+          <Popup>
+            <strong>{alert.area_ha.toFixed(1)} ha</strong> &middot; {alert.tier}<br />
+            {alert.aoi_name}<br />
+            Confidence {Math.round(alert.confidence * 100)}% &middot; NDVI drop {alert.ndvi_drop_mean.toFixed(2)}<br />
+            <small>{alert.status}</small>
+          </Popup>
+        </CircleMarker>
+      ))}
+    </>
+  );
+}
+
 function FitSelectedAoi({ aois }: { aois: AoiOut[] }) {
   const map = useMap();
   const selectedAoiId = useUiStore((state) => state.selectedAoiId);
@@ -36,9 +90,12 @@ function FitSelectedAoi({ aois }: { aois: AoiOut[] }) {
     // Only move when the selection itself changes, so panning and zooming by
     // hand is not undone on every refetch.
     if (!selectedAoiId || flownTo.current === selectedAoiId) return;
-    const aoi = aois.find((item) => item.id === selectedAoiId);
-    if (!aoi) return;
-    const bounds = L.geoJSON(aoi.geometry as never).getBounds();
+    // "All regions" has no single AOI to fly to, so frame every one of them.
+    const geometries = selectedAoiId === ALL_REGIONS
+      ? aois.map((item) => item.geometry)
+      : [aois.find((item) => item.id === selectedAoiId)?.geometry];
+    if (!geometries.length || geometries.some((geometry) => !geometry)) return;
+    const bounds = L.geoJSON(geometries as never).getBounds();
     if (!bounds.isValid()) return;
     flownTo.current = selectedAoiId;
     map.flyToBounds(bounds, { padding: [40, 40], duration: 0.8 });
@@ -101,6 +158,7 @@ export function MapView({
       {showAlerts && alertGeoJson && (
         <GeoJSON
           data={alertGeoJson}
+          filter={(feature) => isLiveAlert({ status: String(feature?.properties?.status ?? 'new') })}
           style={(feature) => ({
             color: tierColor[(feature?.properties?.tier as keyof typeof tierColor) ?? 'watch'],
             weight: 2,
@@ -124,6 +182,7 @@ export function MapView({
       {showForestMask && forestMaskUrl && overlayBounds && (
         <ImageOverlay url={forestMaskUrl} bounds={overlayBounds} opacity={Math.min(0.45, opacity / 100)} />
       )}
+      {showAlerts && <AlertMarkers alerts={alerts} />}
       <FocusAlert alerts={alerts} />
     </MapContainer>
   );

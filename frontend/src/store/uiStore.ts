@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+/** Sentinel for the map's "All regions" selection.
+ *
+ * Distinct from `null`, which means "nothing chosen yet" and lets the Map page
+ * resolve a sensible default region.
+ */
+export const ALL_REGIONS = 'all';
+
 type UiStore = {
   selectedAoiId: string | null;
   showAlerts: boolean;

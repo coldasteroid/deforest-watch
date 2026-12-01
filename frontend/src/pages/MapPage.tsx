@@ -5,7 +5,7 @@ import { useAlertGeoJson, useAlerts } from '../hooks/useAlerts';
 import { useLatestRun } from '../hooks/useRuns';
 import { useLiveSnapshot } from '../hooks/useLiveSnapshot';
 import { useWs } from '../hooks/useWs';
-import { useUiStore } from '../store/uiStore';
+import { ALL_REGIONS, useUiStore } from '../store/uiStore';
 import { RunStatusBadge } from '../components/alerts/Badges';
 import { MapView, SeverityLegend } from '../components/map/MapView';
 import { EmptyState, ErrorState, LoadingState } from '../components/shared/State';
@@ -18,14 +18,20 @@ export function MapPage() {
   // aoi_id drew every region's alerts over whichever region was selected, so
   // picking a region with no runs still showed another region's polygons
   // beside a "No successful run yet" card.
-  const alertFilters = selectedAoiId ? { aoi_id: selectedAoiId } : undefined;
-  const alerts = useAlerts(alertFilters);
+  // 'all' is an explicit choice, distinct from "nothing picked yet" (null),
+  // which the effect below still resolves to a sensible default region.
+  const showingAllRegions = selectedAoiId === ALL_REGIONS;
+  const alertFilters = showingAllRegions || !selectedAoiId ? undefined : { aoi_id: selectedAoiId };
+  // The list only backs the polygon popups, and its route caps at 500, so ask
+  // for the cap: at the default 50 every alert past the first page drew on the
+  // map with no popup behind it.
+  const alerts = useAlerts({ ...alertFilters, limit: 500 });
   const geoJson = useAlertGeoJson(alertFilters);
   const setSelectedAoiId = useUiStore((state) => state.setSelectedAoiId);
   const opacity = useUiStore((state) => state.overlayOpacity);
   const setOverlayOpacity = useUiStore((state) => state.setOverlayOpacity);
           const layers = useUiStore();
-  const latestRun = useLatestRun(selectedAoiId ?? undefined);
+  const latestRun = useLatestRun(showingAllRegions ? undefined : selectedAoiId ?? undefined);
   const liveSnapshot = useLiveSnapshot();
   const ws = useWs(selectedAoiId ?? undefined);
 
@@ -61,7 +67,7 @@ export function MapPage() {
   // The snapshot always reads the newest cached composite, whatever region it
   // belongs to, so its rasters are only drawn when that is the region on
   // screen. Otherwise one region's imagery sits under another's outline.
-  const selectedAoi = aois.data.items.find((aoi) => aoi.id === selectedAoiId);
+  const selectedAoi = showingAllRegions ? undefined : aois.data.items.find((aoi) => aoi.id === selectedAoiId);
   const imagery = liveSnapshot.data && liveSnapshot.data.aoi_name === selectedAoi?.name
     ? liveSnapshot.data
     : undefined;
@@ -71,6 +77,7 @@ export function MapPage() {
       <aside className="overflow-y-auto border-r border-border bg-surface p-4">
         <label className="text-sm font-medium">Region</label>
         <select className="mt-1 w-full rounded-md border border-border bg-white px-2 py-2 text-sm" value={selectedAoiId ?? ''} onChange={(event) => setSelectedAoiId(event.target.value)}>
+          <option value={ALL_REGIONS}>All regions</option>
           {aois.data.items.map((aoi) => <option key={aoi.id} value={aoi.id}>{aoi.name}</option>)}
         </select>
         <div className="mt-5 border-t border-border pt-4">

@@ -67,9 +67,15 @@ live gate remains open.
 ```powershell
 Push-Location frontend
 npm ci
-npm run dev
+npm run dev:live   # against the real API; `npm run dev` serves MSW fixtures
 Pop-Location
 ```
+
+`npm run dev` loads `.env.development`, which sets `VITE_ENABLE_MSW=true`, so
+it serves mock data and the header reads "Fixture API (not live)" however
+healthy the backend is. `npm run dev:live` loads `.env.live` instead and talks
+to the API on 127.0.0.1:8000; the header then reads "Services healthy". Use
+`dev:live` for any demo or live check, and `dev` only for contract work.
 
 Set `VITE_API_URL` to the live API when integrating. With no live backend, the
 MSW fixture handlers exercise the dashboard contract and the UI must continue

@@ -5,7 +5,8 @@ without implying that synthetic detections are field-validated results.
 
 1. Run `python scripts/environment_check.py` and show that the Hasdeo fixture
    and Torch are available. Point out any degraded live dependencies.
-2. Start the frontend with `npm run dev -- --port 4173 --strictPort`.
+2. Start the frontend with `npm run dev:live -- --port 4173 --strictPort`.
+   `npm run dev` would serve MSW fixtures instead of the live API.
 3. Open the Map page and show the Hasdeo AOI, alert overlays, and the
    service-health indicator.
 4. Open Alerts, filter by region/severity/date/search, open an alert drawer,

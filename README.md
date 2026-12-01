@@ -14,7 +14,7 @@ python scripts\backfill_runs.py --aoi hasdeo-pekb --start 2013 --end 2025
 python -m pytest backend/tests -q
 Push-Location frontend
 npm ci
-npm run dev
+npm run dev        # MSW fixtures; use `npm run dev:live` against a live API
 Pop-Location
 ```
 

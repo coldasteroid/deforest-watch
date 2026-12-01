@@ -64,7 +64,7 @@ export const client = {
     get<Paginated<RunOut>>('/runs', { params }),
   run: (id: string) => get<RunDetailOut>(`/runs/${id}`),
   latestRun: (aoi_id?: string) => get<RunDetailOut>('/runs/latest', { params: { aoi_id } }),
-  liveSnapshot: () => get<LiveSnapshot>('/live/snapshot'),
+  liveSnapshot: (aoiId?: string) => get<LiveSnapshot>('/live/snapshot', { params: aoiId ? { aoi_id: aoiId } : undefined }),
   alerts: (params?: AlertFilters & { sort?: string; order?: string }) =>
     get<Paginated<AlertOut>>('/alerts', { params }),
   alert: (id: string) => get<AlertDetailOut>(`/alerts/${id}`),

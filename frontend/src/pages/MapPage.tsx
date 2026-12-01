@@ -38,7 +38,7 @@ export function MapPage() {
   const setOverlayOpacity = useUiStore((state) => state.setOverlayOpacity);
           const layers = useUiStore();
   const latestRun = useLatestRun(showingAllRegions ? undefined : selectedAoiId ?? undefined);
-  const liveSnapshot = useLiveSnapshot();
+  const liveSnapshot = useLiveSnapshot(showingAllRegions ? undefined : selectedAoiId ?? undefined);
   const ws = useWs(selectedAoiId ?? undefined);
   const [drawerAlert, setDrawerAlert] = useState<AlertOut | null>(null);
   const { push } = useToasts();
@@ -151,13 +151,11 @@ export function MapPage() {
     ? [[liveSnapshot.data.overlay_bounds[0], liveSnapshot.data.overlay_bounds[1]], [liveSnapshot.data.overlay_bounds[2], liveSnapshot.data.overlay_bounds[3]]] as [[number, number], [number, number]]
     : undefined;
   const displayedAlertGeoJson = geoJson.data;
-  // The snapshot always reads the newest cached composite, whatever region it
-  // belongs to, so its rasters are only drawn when that is the region on
-  // screen. Otherwise one region's imagery sits under another's outline.
+  // The snapshot is fetched for the selected region, so its rasters belong to
+  // the outline on screen. With "All regions" there is no one region to show
+  // imagery for, so the layers stay off.
   const selectedAoi = showingAllRegions ? undefined : aois.data.items.find((aoi) => aoi.id === selectedAoiId);
-  const imagery = liveSnapshot.data && liveSnapshot.data.aoi_name === selectedAoi?.name
-    ? liveSnapshot.data
-    : undefined;
+  const imagery = showingAllRegions ? undefined : liveSnapshot.data;
 
   return (
     <div className="grid h-[calc(100vh-58px)] grid-cols-1 [height:calc(100dvh-58px)] md:grid-cols-[292px_minmax(0,1fr)]">

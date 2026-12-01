@@ -210,9 +210,52 @@ def health() -> dict:
     return {"status": "ok" if db_ok else "degraded", "db": db_ok, "gee": gee_ok, "model": model}
 
 
-def _latest_live_run_dir() -> Path | None:
-    roots = [path for path in (settings.data_dir / "raw").glob("*/*") if (path / "current.tif").exists() and (path / "baseline_recent.tif").exists()]
+# A 2,045 km2 AOI at 10 m is about 4,500 px square, which encodes to a ~47 MB
+# PNG. Leaflet only ever draws it into a viewport-sized box, so the extra
+# pixels cost the browser a long decode and buy nothing visible.
+LIVE_IMAGE_MAX_SIDE = 2048
+
+
+def _downscale_png(data: bytes, max_side: int = LIVE_IMAGE_MAX_SIDE) -> bytes:
+    image = Image.open(BytesIO(data))
+    if max(image.size) <= max_side:
+        return data
+    scale = max_side / max(image.size)
+    resized = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))),
+                           Image.Resampling.LANCZOS)
+    output = BytesIO()
+    resized.save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        UUID(value)
+        return True
+    except ValueError:
+        return False
+
+
+def _usable_live_run(path: Path) -> bool:
+    return (path / "current.tif").exists() and (path / "baseline_recent.tif").exists()
+
+
+def _latest_live_run_dir(aoi_id: str | None = None) -> Path | None:
+    """The newest fetched composite, for one AOI or across all of them.
+
+    Composites are stored as `raw/<aoi_id>/<run_id>/`. This used to return the
+    single newest directory anywhere under `raw/`, so whichever region ran last
+    was the only one whose imagery the dashboard could show; every other region
+    reported "no cached composite" while its rasters sat on disk.
+    """
+    pattern = f"{aoi_id}/*" if aoi_id else "*/*"
+    roots = [path for path in (settings.data_dir / "raw").glob(pattern) if _usable_live_run(path)]
     return max(roots, key=lambda path: (path / "current.tif").stat().st_mtime) if roots else None
+
+
+def _live_run_dir_by_id(run_id: str) -> Path | None:
+    """Resolve a run id to its composite directory, whichever AOI owns it."""
+    return next((path for path in (settings.data_dir / "raw").glob(f"*/{run_id}") if _usable_live_run(path)), None)
 
 
 def _rgb_png(raster) -> bytes:
@@ -236,8 +279,7 @@ def _mask_png(mask: np.ndarray, color: tuple[int, int, int]) -> bytes:
     return output.getvalue()
 
 
-def _live_snapshot() -> tuple[str, dict]:
-    run_dir = _latest_live_run_dir()
+def _live_snapshot(run_dir: Path | None) -> tuple[str, dict]:
     if run_dir is None:
         raise HTTPException(404, "No Earth Engine-derived run is available. Run the live fetch first.")
     run_id = run_dir.name
@@ -254,7 +296,7 @@ def _live_snapshot() -> tuple[str, dict]:
     snapshot = {
         "mode": "live_gee_snapshot",
         "source": "Google Earth Engine",
-        "aoi_name": "PEKB Block",
+        "aoi_id": run_dir.parent.name,
         "run_id": run_id,
         "detections_count": len(result["detections"]["features"]),
         "loss_area_ha": result["loss_area_ha"],
@@ -267,20 +309,28 @@ def _live_snapshot() -> tuple[str, dict]:
         "forest_url": f"/api/live/forest.png?run_id={run_id}",
         "overlay_bounds": [south, west, north, east],
         "detections": result["detections"],
-        "satellite": _rgb_png(current),
-        "overlay": result["overlay_png"],
-        "change": result["change_png"],
-        "forest": _mask_png(vegetation_index(baseline) >= settings.forest_ndvi_min, (40, 170, 80)),
+        "satellite": _downscale_png(_rgb_png(current)),
+        "overlay": _downscale_png(result["overlay_png"]),
+        "change": _downscale_png(result["change_png"]),
+        "forest": _downscale_png(_mask_png(vegetation_index(baseline) >= settings.forest_ndvi_min, (40, 170, 80))),
     }
     _live_snapshots[run_id] = snapshot
     return run_id, snapshot
 
 
 @app.get("/api/live/snapshot")
-def live_snapshot() -> dict:
-    run_id, snapshot = _live_snapshot()
+def live_snapshot(aoi_id: UUID | None = None, session: Session = Depends(db_session)) -> dict:
+    """The newest Earth-Engine composite, for `aoi_id` when one is given.
+
+    Without it the newest composite anywhere is returned, which is what the
+    dashboard did before it could ask per region.
+    """
+    run_id, snapshot = _live_snapshot(_latest_live_run_dir(str(aoi_id) if aoi_id else None))
+    aoi = session.get(Aoi, UUID(snapshot["aoi_id"])) if _is_uuid(snapshot["aoi_id"]) else None
+    aoi_name = aoi.name if aoi else snapshot["aoi_id"]
+    snapshot = snapshot | {"aoi_name": aoi_name}
     run = {
-        "id": run_id, "aoi_id": "live-hasdeo-pekb", "aoi_name": snapshot["aoi_name"],
+        "id": run_id, "aoi_id": snapshot["aoi_id"], "aoi_name": aoi_name,
         "status": "succeeded", "trigger": "manual", "kind": "operational", "sensor": "S2", "year": None,
         "current_start": None, "current_end": None, "baseline_start": None, "baseline_end": None,
         "seasonal_start": None, "seasonal_end": None, "model_version": None, "chips_total": None,
@@ -295,9 +345,13 @@ def live_snapshot() -> dict:
 
 
 def _live_image(kind: str, run_id: str) -> Response:
-    _, snapshot = _live_snapshot()
-    if run_id not in _live_snapshots:
-        raise HTTPException(404, "Live run not found")
+    """Serve one raster of a specific run.
+
+    This used to build the newest snapshot and then look `run_id` up in the
+    cache, so as soon as two regions had composites, every image request for
+    the region that did not happen to be newest answered 404.
+    """
+    _, snapshot = _live_snapshot(_live_run_dir_by_id(run_id))
     return Response(snapshot[kind], media_type="image/png")
 
 

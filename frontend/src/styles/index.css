@@ -2,33 +2,124 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ===========================================================================
+ * Design tokens
+ *
+ * Dark operational theme.
+ *
+ * The specification (§3.1) asked for light only; the owner asked for dark, so
+ * dark is the default. The structure is unchanged — one `:root` block defines
+ * every surface, border and text step, so restoring a light theme means
+ * redefining this block and nothing else.
+ *
+ * Severity still means detection severity and nothing else. The hues are
+ * lifted rather than reinvented, because the specification's values were
+ * authored against white and #8b0000 measures 1.81:1 here.
+ * ======================================================================== */
+
 :root {
-  --bg: #f8fafc;
-  --surface: #ffffff;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --muted: #64748b;
-  --critical: #8b0000;
-  --alert: #d7263d;
-  --watch: #f46036;
-  --verified: #15803d;
-  --false-positive: #94a3b8;
-  --resolved: #64748b;
-  --info: #2563eb;
-  --warning: #b45309;
-  --danger: #b91c1c;
+  /* --- surfaces, deepest to lightest -----------------------------------
+     Not pure black: a true #000 field makes every border ring and raises
+     halation around light text. These are desaturated navy-slates, each step
+     a real elevation level. */
+  --bg: #080b11;
+  --surface: #0f141c;
+  --surface-raised: #151b25;
+  --surface-sunken: #0b1016;
+  --surface-inset: #1a212c;
+
+  /* --- borders ----------------------------------------------------------
+     Hairlines on dark read as lighter than they measure, so these sit lower
+     than the light-theme equivalents. */
+  --border: #222b38;
+  --border-strong: #35414f;
+  --border-subtle: #1a222d;
+
+  /* --- text --------------------------------------------------------------
+     Pure #fff on dark vibrates; the top step is a slightly cool off-white. */
+  --text: #e9eef5;
+  --text-secondary: #b7c2d0;
+  --muted: #8a97a8;
+  --faint: #64717f;
+
+  /* --- interactive accent ------------------------------------------------
+     Lifted from the light theme's #2563eb, which is too dark to read here. */
+  --accent: #4b8bff;
+  --accent-hover: #6ba0ff;
+  --accent-soft: #141f33;
+  --accent-border: #26406b;
+
+  /* --- severity ----------------------------------------------------------
+     The specification's hues (#f46036 / #d7263d / #8b0000) are authored for a
+     white surface. Measured against this background, #8b0000 lands at 1.81:1,
+     which is invisible. These are the same three steps lifted into legibility;
+     the semantics and ordering are unchanged, and because the three remain
+     inseparable by hue alone (ΔE 8.5 at normal vision) every badge still
+     carries its written label. */
+  --critical: #ff6b6b;
+  --alert: #ff8080;
+  --watch: #ffa04d;
+  --critical-bg: #2a1215;
+  --alert-bg: #2a1518;
+  --watch-bg: #2a1c10;
+
+  /* --- status ------------------------------------------------------------ */
+  --verified: #4ade80;
+  --false-positive: #7c8a9a;
+  --resolved: #8a97a8;
+
+  /* --- system states ----------------------------------------------------- */
+  --info: #4b8bff;
+  --warning: #fbbf24;
+  --danger: #ff6b6b;
+
+  /* --- elevation ----------------------------------------------------------
+     Shadows alone do not read on dark, so each level pairs a cast shadow with
+     a 1px top inner highlight, which is what actually sells the lift. */
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.45), inset 0 1px 0 0 rgb(255 255 255 / 0.03);
+  --shadow-md: 0 2px 6px -1px rgb(0 0 0 / 0.5), 0 8px 20px -4px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.04);
+  --shadow-lg: 0 8px 24px -4px rgb(0 0 0 / 0.55), 0 24px 48px -12px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.05);
+  --shadow-xl: 0 16px 48px -8px rgb(0 0 0 / 0.65), inset 0 1px 0 0 rgb(255 255 255 / 0.06);
+  --glow-accent: 0 0 0 1px rgb(75 139 255 / 0.3), 0 4px 16px -2px rgb(75 139 255 / 0.3);
+
+  /* --- radii ------------------------------------------------------------- */
+  --radius-sm: 5px;
+  --radius: 7px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  /* --- dense dashboard rhythm, 4px grid ---------------------------------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html {
+  /* Stops the layout jumping sideways between a scrolling and a short page. */
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-variant-numeric: tabular-nums;
+  font-family: 'Fira Sans', Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 button,
@@ -36,18 +127,480 @@ input,
 select,
 textarea {
   font: inherit;
+  color: inherit;
 }
+
+h1, h2, h3, h4 {
+  /* Tight tracking on headings is most of the difference between type that
+     looks set and type that looks defaulted. */
+  letter-spacing: -0.014em;
+}
+
+/* Numeric alignment. Applied per element, not on body: tabular figures keep a
+   hectare column from jittering, but they also widen running prose. */
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Small uppercase label used above values and on table headers. */
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Visible focus on every interactive control: 2px at >= 3:1, per WCAG 2.2. */
+.focus-ring:focus-visible,
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* ===========================================================================
+ * Form controls
+ *
+ * Raw browser checkboxes, selects and range inputs are the single loudest
+ * "unstyled HTML" signal in a dashboard, and the layer panel was made almost
+ * entirely of them.
+ * ======================================================================== */
+
+/* --- toggle switch ------------------------------------------------------ */
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: #2b3645;
+  cursor: pointer;
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+  transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), background-color 200ms ease;
+}
+
+.switch:checked {
+  background: var(--accent);
+  box-shadow: 0 0 10px -1px rgb(75 139 255 / 0.5);
+}
+
+.switch:checked::after {
+  background: #ffffff;
+}
+
+.switch:checked::after {
+  transform: translateX(14px);
+}
+
+.switch:hover:not(:checked) {
+  background: #3a4757;
+}
+
+/* --- checkbox ----------------------------------------------------------- */
+.checkbox {
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-inset);
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.checkbox:checked {
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.5 3.5L13 5'/%3E%3C/svg%3E") center/13px no-repeat;
+  border-color: var(--accent);
+}
+
+/* --- range slider ------------------------------------------------------- */
+.range {
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  /* The filled portion is painted with a gradient driven by --fill, which the
+     component sets from the current value. */
+  background: linear-gradient(
+    to right,
+    var(--accent) 0 var(--fill, 50%),
+    #222b38 var(--fill, 50%) 100%
+  );
+}
+
+.range::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -6px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #e9eef5;
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 0 8px -1px rgb(75 139 255 / 0.6);
+  transition: transform 150ms ease;
+}
+
+.range:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.range::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #222b38;
+}
+
+.range::-moz-range-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #e9eef5;
+  border: 1.5px solid var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+/* --- select ------------------------------------------------------------- */
+.select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a97a8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 15px;
+  padding-right: 28px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.select:hover,
+.field:hover {
+  border-color: var(--border-strong);
+}
+
+/* --- text field --------------------------------------------------------- */
+.field {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(75 139 255 / 0.18);
+}
+
+/* ===========================================================================
+ * Surfaces
+ * ======================================================================== */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Frosted panel, per the skill's glass guidance: ultra-thin translucent
+   border over a blurred backdrop. Used for the sticky chrome. */
+.glass {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border-color: color-mix(in srgb, var(--border) 80%, transparent);
+}
+
+.card-interactive {
+  transition: box-shadow 200ms ease, border-color 200ms ease, transform 200ms ease;
+}
+
+.card-interactive:hover {
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-strong);
+  /* transform only — never width/height/top, which force layout. */
+  transform: translateY(-1px);
+}
+
+/* ===========================================================================
+ * Semantic tones
+ *
+ * The pages were built from literal Tailwind steps (`border-amber-200
+ * bg-amber-50 text-amber-900`), each of which is a light-theme value. These
+ * name the intent instead, so the theme is defined once here rather than in
+ * ~150 scattered class strings.
+ * ======================================================================== */
+
+.tone-amber {
+  border-color: #4a3a12;
+  background: #221a08;
+  color: #fcd34d;
+}
+
+.tone-red {
+  border-color: #4d2224;
+  background: #241114;
+  color: #ff8d8d;
+}
+
+.tone-green {
+  border-color: #1e4430;
+  background: #0d2219;
+  color: #6ee7a0;
+}
+
+.tone-blue {
+  border-color: #23385c;
+  background: #101a2b;
+  color: #85b1ff;
+}
+
+.tone-neutral {
+  border-color: var(--border);
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+}
+
+/* Severity chips. Each pairs a lifted hue with its own deep tint, so the
+   label stays legible without the swatch carrying the meaning. */
+.chip-watch { border-color: #4a3115; background: var(--watch-bg); color: var(--watch); }
+.chip-alert { border-color: #4d2024; background: var(--alert-bg); color: var(--alert); }
+.chip-critical { border-color: #5c2328; background: var(--critical-bg); color: var(--critical); }
+
+/* ===========================================================================
+ * Atmospheric grain
+ *
+ * Per the skill's texture guidance, a very low-opacity noise field over the
+ * whole page. On dark surfaces this also breaks up the banding that large
+ * flat gradients show on 8-bit displays. It is pointer-transparent and sits
+ * under every interactive layer.
+ * ======================================================================== */
+
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* A single wide, very dim accent wash behind the page. Without it the field
+   reads as flat charcoal; with it the surface has a direction.
+   `z-index: -1`, not 0: a *positioned* pseudo-element at z-index 0 paints
+   after all non-positioned content in the same stacking context, so at 0 this
+   wash was tinting every card and every line of text instead of sitting
+   behind them. Negative keeps it above the body background and below content. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 500px at 15% -10%, rgb(75 139 255 / 0.07), transparent 70%),
+    radial-gradient(800px 500px at 100% 0%, rgb(52 211 153 / 0.04), transparent 70%);
+}
+
+/* Sticky table headers: a dense log is unreadable once the header scrolls off. */
+.table-sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+/* Skeleton shimmer, in place of a flat pulsing block. */
+.skeleton {
+  background: linear-gradient(90deg, #151b25 25%, #1f2735 50%, #151b25 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* ===========================================================================
+ * Scrollbars — the default macOS/Windows bars are visually heavy inside a
+ * dense panel.
+ * ======================================================================== */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #35414f transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #35414f;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #4a5867;
+  background-clip: content-box;
+}
+
+/* ===========================================================================
+ * Leaflet
+ * ======================================================================== */
 
 .leaflet-container {
   min-height: 100%;
+  font-family: inherit;
+  background: var(--surface-inset);
 }
 
-.focus-ring:focus-visible {
-  outline: 2px solid var(--info);
-  outline-offset: 2px;
+/* The alert popup is a React component, so Leaflet's default chrome has to
+   get out of its way. */
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  padding: 0;
 }
 
-@keyframes pulseDot {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 1; }
+.leaflet-popup-content {
+  margin: 13px;
+  line-height: 1.5;
+}
+
+.leaflet-popup-tip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.leaflet-popup-content-wrapper {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.leaflet-popup-close-button {
+  color: var(--muted) !important;
+}
+
+/* The layer switcher and zoom buttons are white chrome by default. */
+.leaflet-control-layers,
+.leaflet-bar a {
+  background: var(--surface) !important;
+  color: var(--text-secondary) !important;
+}
+
+.leaflet-control-layers-expanded {
+  padding: 8px 10px;
+  color: var(--text-secondary);
+}
+
+.leaflet-control-layers label {
+  font-size: 13px;
+}
+
+.leaflet-control-layers-separator {
+  border-top-color: var(--border) !important;
+}
+
+.leaflet-control-attribution {
+  background: color-mix(in srgb, var(--surface) 80%, transparent) !important;
+}
+
+.leaflet-control-attribution a {
+  color: var(--muted) !important;
+}
+
+.leaflet-bar,
+.leaflet-control-layers {
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: var(--shadow-md) !important;
+  overflow: hidden;
+}
+
+.leaflet-bar a {
+  border-bottom-color: var(--border) !important;
+  color: var(--text-secondary) !important;
+  transition: background-color 150ms ease;
+}
+
+.leaflet-bar a:hover {
+  background: var(--surface-inset) !important;
+}
+
+.leaflet-control-attribution {
+  border-radius: var(--radius-sm) 0 0 0;
+  font-size: 10px !important;
+  color: var(--faint) !important;
+}
+
+/* ===========================================================================
+ * Motion
+ *
+ * Everything decorative stops when the viewer asks for less motion; Tailwind's
+ * `motion-safe:` covers the utilities, this covers the rest including
+ * Leaflet's pan easing.
+ * ======================================================================== */
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

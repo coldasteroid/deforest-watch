@@ -280,3 +280,190 @@ are recorded as withdrawn, not pending.
 The retarget narrowed what the project claims; it did not manufacture evidence.
 Nothing here is scored against reviewed labels, and no figure in this repository
 should be presented as field accuracy.
+
+
+## Frontend completion pass (2026-12-01)
+
+Functionality that the Phase 8 smoke path left unwired, now implemented. Each
+item was a control that rendered and did nothing, so the gap was invisible from
+a screenshot.
+
+- **Alert review actions.** `client.feedback` and `client.resolve` existed but
+  nothing called them: the drawer's Verify / Mark false positive / Resolve
+  buttons had no handlers and the note textarea was unbound, so a reviewer's
+  verdict was never recorded. The drawer and the new map popup both submit
+  through `useAlertActions`, which invalidates the alert, GeoJSON and metrics
+  queries on success. The drawer also shows the delivery and review history
+  from `/api/alerts/{id}`, and offers no verdict on an already-resolved alert.
+- **Write actions prompt for the API key.** Specification §5 requires that a
+  write with no key prompts rather than failing silently; every write
+  previously fired regardless and surfaced the 401 as a line of red text.
+  `ApiKeyProvider.requireKey` opens one prompt and replays the interrupted
+  action once the key is saved.
+- **Alerts sorting and pagination.** `/api/alerts` accepts `sort`, `order`,
+  `limit` and `offset`; no screen sent any of them, so the table showed the
+  server's first 50 rows while the header reported the full total. Area,
+  Confidence and Detected are now sortable (with `aria-sort`), and the footer
+  pages through the result set. Changing a filter resets the offset.
+- **CSV export honours the filters.** The button was a hardcoded
+  `<a href="/api/alerts/export.csv">`, which ignored `VITE_API_URL` and every
+  active filter. The route was also declared after `/api/alerts/{alert_id}`,
+  and FastAPI matches in declaration order, so every request for it was parsed
+  as an alert id and answered 422; the literal path is now declared first and a
+  test asserts that ordering. The backend route now takes the same filter and sort
+  parameters as `/api/alerts` and writes through `csv.writer`: an AOI name
+  containing a comma previously shifted every later column on that row.
+- **Runs filters.** The region and type selects were hardcoded `<option>`
+  lists with no state, so selecting either changed nothing. Both now filter
+  (`aoi_id`, `kind`), alongside status, and the table paginates.
+- **Map live feed.** `useWs` collected `alert.created` messages but nothing
+  rendered them, so a live detection arrived silently. Alert and run events now
+  raise stacking toasts, capped at three and auto-dismissed, with a link that
+  flies the map to the alert. The connection indicator reports the connected
+  state as well as the fallback.
+- **Map alert popup.** The popup was built with `bindPopup(innerHTML)`, which
+  cannot carry a handler, so the Verify / False positive / Open details buttons
+  required by §4.1 were absent. It is a React component now.
+- **Analytics region filter.** `percent_of_aoi` is null unless a region filter
+  is applied and no screen offered one, so the caption was unreachable.
+- **First region could not be created.** `/regions` returned an empty state
+  whose "Create region" button had no handler, and the editor below required an
+  existing region to render, so a fresh install had no way to create its first
+  AOI. "Create region" also pre-filled the *selected* region's polygon, so
+  saving without drawing produced a second region over identical ground; a new
+  region now requires a drawn boundary and shows a live geodesic area readout.
+  The delete dialog names the alert count it cascades.
+- **"Run now" ran the wrong region.** The row button called
+  `setSelectedId(aoi.id)` and then a mutation that read `selected!.id`, which
+  was still the previous selection because the state update had not applied. It
+  takes the row's id directly.
+
+Corrections to data presentation:
+
+- `AlertsPerRunBar` plotted three fixed labels — "Latest run", "Prior run",
+  "Backfill" — where only the first bar came from data; the other two were the
+  hardcoded numbers `[count(tier), 1, 2]`. It groups by real `run_id` now.
+- `AnalyticsCharts` imported `publishedReferenceHa` from `mocks/fixtures.ts`,
+  so a production build drew a reference line sourced from mock data. The
+  figure moved to `utils/reference.ts` with its provenance.
+- `docs/openapi.json` had drifted five routes behind the server: the
+  `/api/live/*` snapshot endpoints are served and the Map page already calls
+  `/api/live/snapshot`, but they were never exported or listed in
+  `scripts/verify_contract.py`. Both now match the server at 31 paths.
+
+UI, using the `ui-ux-pro-max` skill installed at
+`.claude/skills/ui-ux-pro-max`:
+
+- The specification's palette (§3.1) is kept. The skill's recommended
+  operational palette is green-on-green, which would collide with the reserved
+  severity reds and the `verified` status green, so only its Swiss/Minimalism
+  direction, dense spacing scale and accessibility rules were adopted.
+- Typography is Fira Sans with Fira Code for run IDs, coordinates and error
+  output, loaded with `display=swap` behind the system stack. Fira Sans carries
+  true tabular numerals, which is what holds the hectare and confidence columns
+  aligned; `font-variant-numeric` is applied per element rather than on `body`,
+  because tabular figures widen running prose.
+- The skill's colour validator was run against the fixed severity palette and
+  reports a **hard fail**: Watch against Alert is ΔE 11.7 at normal vision,
+  under the 15 floor, and `false_positive` sits at 2.56:1 against white. This
+  measures what §3.1 already warned about, so the stacked bars carry in-bar
+  counts and 2px surface gaps, and the status ring ships with a value table
+  beside it. Severity is never conveyed by colour alone.
+- Accessibility pass from the skill's checklist: visible 2px focus rings on
+  every control, `aria-sort` on sortable headers, accessible names on all
+  icon-only buttons, table captions, `role="status"` with `aria-atomic` on the
+  live result counts, Escape closing the drawer and modals, a skip link, 44px
+  minimum touch targets on primary actions, and `prefers-reduced-motion`
+  honoured globally — the app has two animations and both stop.
+
+Verification:
+
+- Backend: 60 passed, 2 failed (`test_ingest`, `test_pipeline`). Both failures
+  are environmental in this checkout, not regressions: they need the generated
+  `data/demo/` fixture imagery, which is gitignored, and fail on a missing
+  `data/demo/hasdeo-pekb/2025/composite.tif` before reaching any assertion.
+  Regenerate with `scripts/make_demo_data.py` over the full 2013-2026 range —
+  a subset run truncates the truth file, as noted above. The two new tests
+  cover CSV quoting and the export's filter parameters.
+- Frontend: 25 tests passing across 8 files, production build passing. A
+  pre-existing failure was fixed: Node 24 defines a `localStorage` global that
+  stays undefined without `--localstorage-file` and shadowed jsdom's, so the
+  API-key test could not run. `src/test/setup.ts` shims it, and all
+  `localStorage` access goes through `utils/storage.ts`, which also degrades
+  safely in a private-mode browser.
+- `scripts/verify_contract.py` passes at 31 paths.
+- All six routes mount against the fixture API with no React console errors
+  (`src/pages/routes.test.tsx`), with Chart.js and Leaflet stubbed because
+  jsdom provides neither a canvas nor a measured container. This was not
+  checked in a real browser: the Playwright Chromium download did not complete
+  in this environment, so layout at the four breakpoints is unverified by
+  screenshot and rests on the responsive classes alone.
+- New frontend tests cover the review-verdict submission including the note,
+  the API-key prompt replaying the write it interrupted, the sort/offset
+  parameters actually reaching the API, the filter reset on page change, the
+  filtered CSV export, the run grouping that replaced the hardcoded bars, and
+  the geodesic area helper.
+
+None of this closes the five open gates below: they are data and environment
+prerequisites, and nothing here substitutes a synthetic result for a real one.
+
+
+## Dark theme (2026-12-01)
+
+The specification (§3.1) asked for light only. The owner asked for a dark
+interface, so dark is now the default. The structure is unchanged: one
+`:root` block in `frontend/src/styles/index.css` defines every surface,
+border and text step, so restoring the light theme means redefining that
+block and nothing else.
+
+What the change had to cover beyond inverting the page:
+
+- **Severity could not simply be inverted.** The specification's hues are
+  authored against white, and `#8b0000` measures **1.81:1** against the dark
+  surface, which is invisible. The three steps were lifted into legibility
+  (`#ff6b6b` / `#ff8080` / `#ffa04d`) with their own deep tints, keeping the
+  ordering and meaning. They remain inseparable by hue alone (ΔE 8.5 at
+  normal vision), so every badge still carries its written label and every
+  stacked bar still prints its value.
+- **The basemap.** A light tile layer inside a dark shell is a glaring white
+  rectangle that also washes out the detection overlays, so the default is
+  now CARTO dark terrain, with satellite and OpenStreetMap still selectable.
+  AOI outlines were re-coloured to read against dark tiles.
+- **Chart.js cannot read CSS custom properties**, because it draws to canvas,
+  so the axis, grid, tooltip and series colours are mirrored by hand in
+  `AnalyticsCharts.tsx`.
+- **Leaflet's own chrome** — popups, the layer switcher, zoom buttons and the
+  attribution strip — is white by default and ignores the tokens, so it is
+  restyled explicitly.
+- **`<meta name="color-scheme">` is now `dark`**, which is what makes native
+  selects, date pickers and scrollbars render dark rather than white.
+- Roughly 150 literal Tailwind light-theme classes (`bg-amber-50`,
+  `text-slate-700`, `border-red-200` …) were replaced by semantic tone
+  classes (`tone-amber`, `tone-red`, `chip-critical` …), so the palette is
+  defined once instead of in every component.
+
+From the `premium-frontend-ui` skill: the frosted-glass sticky chrome,
+the low-opacity grain overlay that breaks up banding on large dark fields,
+and its performance rules — only `transform` and `opacity` are animated, and
+heavy motion stays behind `prefers-reduced-motion`. Its landing-page patterns
+(preloader, 100vh hero, scroll hijacking, custom cursor, 12vw headlines) were
+not applied: they would damage a dense tool that officers read every day.
+
+From the `threejs-skills` plugin: the header brand mark is a live WebGL scene
+of instanced low-poly trees that sway and tilt toward the cursor. It is behind
+a dynamic `import()`, so three.js lands in its own 131 KB gzipped chunk and
+the main bundle is unchanged at ~229 KB; it degrades to a static icon with no
+WebGL, a failed import, or reduced motion.
+
+Verification:
+
+- Every dark text pair measured against its own surface: 14 of 14 pass WCAG AA
+  (body text 15.84:1, muted 6.22:1, accent 5.66:1, the severity chips 6.33 to
+  8.17:1).
+- Frontend: 29 tests passing across 8 files, `tsc` clean, production build
+  passing. The badge test now asserts the semantic tone rather than a literal
+  Tailwind class, and also checks that a skipped run never borrows the failed
+  run's red.
+- Still not verified in a real browser: the Playwright download does not
+  complete in this environment, so the rendered result is unreviewed by
+  screenshot.

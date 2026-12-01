@@ -9,6 +9,8 @@ import { RunsPage } from './pages/RunsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ComparePage } from './pages/ComparePage';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
+import { ApiKeyProvider } from './components/shared/ApiKeyGate';
+import { ToastProvider } from './components/shared/Toasts';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,6 +25,10 @@ const queryClient = new QueryClient({
 export default function App() {
   return (
     <ErrorBoundary><QueryClientProvider client={queryClient}>
+      {/* Toasts sit outside the gate so the gate's own replayed action can
+          report its result, and both sit outside the router so a route change
+          does not unmount a pending prompt. */}
+      <ToastProvider><ApiKeyProvider>
       <BrowserRouter>
         <AppShell>
           <Routes>
@@ -37,6 +43,7 @@ export default function App() {
           </Routes>
         </AppShell>
       </BrowserRouter>
+      </ApiKeyProvider></ToastProvider>
     </QueryClientProvider></ErrorBoundary>
   );
 }

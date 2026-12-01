@@ -17,6 +17,12 @@ EXPECTED = {
     "/api/alerts/export.csv", "/api/detections", "/api/subscribers",
     "/api/subscribers/{subscriber_id}", "/api/metrics/sdg",
     "/api/metrics/timeseries", "/api/models",
+    # Live Earth-Engine snapshot routes. These are served by the API and the
+    # Map page already requests /api/live/snapshot, but they were never added
+    # here or re-exported into docs/openapi.json, so the frozen inventory had
+    # drifted five routes behind the server.
+    "/api/live/snapshot", "/api/live/satellite.png", "/api/live/change.png",
+    "/api/live/forest.png", "/api/live/loss.png",
 }
 
 

@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+/** Sentinel for the map's "All regions" selection.
+ *
+ * Distinct from `null`, which means "nothing chosen yet" and lets the Map page
+ * resolve a sensible default region.
+ */
+export const ALL_REGIONS = 'all';
+
 type UiStore = {
   selectedAoiId: string | null;
   showAlerts: boolean;
@@ -8,11 +15,10 @@ type UiStore = {
   showLossOverlay: boolean;
   showNdvi: boolean;
   showForestMask: boolean;
-  showNepalEvent: boolean;
   overlayOpacity: number;
   focusAlertId: string | null;
   setSelectedAoiId: (id: string | null) => void;
-  setLayer: (name: 'showAlerts' | 'showSatellite' | 'showLossOverlay' | 'showNdvi' | 'showForestMask' | 'showNepalEvent', value: boolean) => void;
+  setLayer: (name: 'showAlerts' | 'showSatellite' | 'showLossOverlay' | 'showNdvi' | 'showForestMask', value: boolean) => void;
   setOverlayOpacity: (value: number) => void;
   setFocusAlertId: (id: string | null) => void;
 };
@@ -26,7 +32,6 @@ export const useUiStore = create<UiStore>()(
       showLossOverlay: true,
       showNdvi: false,
       showForestMask: true,
-      showNepalEvent: false,
       overlayOpacity: 70,
       focusAlertId: null,
       setSelectedAoiId: (id) => set({ selectedAoiId: id }),

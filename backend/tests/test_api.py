@@ -91,3 +91,16 @@ def test_csv_export_accepts_the_same_filters_as_the_alert_list():
     schema = app.openapi()["paths"]["/api/alerts/export.csv"]["get"]
     names = {parameter["name"] for parameter in schema.get("parameters", [])}
     assert {"aoi_id", "tier", "status", "since", "until", "search", "sort", "order"} <= names
+
+
+def test_literal_alert_routes_are_declared_before_the_uuid_route():
+    """`/api/alerts/export.csv` must not be swallowed by `/api/alerts/{alert_id}`.
+
+    FastAPI matches routes in declaration order, so a parameterised path
+    declared first captures "export.csv" as an alert id and answers 422. The
+    CSV export silently stopped working that way, with no error anywhere but
+    the client's status code.
+    """
+    paths = [route.path for route in app.routes if getattr(route, "path", "").startswith("/api/alerts")]
+    assert "/api/alerts/export.csv" in paths and "/api/alerts/{alert_id}" in paths
+    assert paths.index("/api/alerts/export.csv") < paths.index("/api/alerts/{alert_id}")

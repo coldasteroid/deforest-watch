@@ -6,18 +6,16 @@ we do not start the next phase while the current phase is failing.
 ## Scope
 
 - Primary case: forest-loss monitoring in Hasdeo Aranya / PEKB, Chhattisgarh.
-- Secondary case: disaster-change monitoring for the 26 August 2026 Rasuwa /
-  Bhote Koshi ice-rock avalanche and cascading debris-flood event in Nepal.
-- Nepal is a separate disaster layer and case study. Its debris, flood and
-  landslide scars must not be counted as Hasdeo deforestation or used as
-  deforestation training labels.
+- A secondary disaster-change case study (the 26 August 2026 Rasuwa / Bhote
+  Koshi event in Nepal) was withdrawn on 2026-12-01 after the event proved
+  undetectable at the recorded geometry. See `docs/EVALUATION.md`. The generic
+  pre/post change detector it motivated is kept; no disaster claim is made.
 
 ## Phases and gates
 
 1. **Phase 0 — prerequisites and study areas**
    - Verify Python/Node, PostgreSQL/PostGIS, Earth Engine credentials, and the
      Hasdeo AOI in a satellite viewer.
-   - Add a documented Nepal event AOI and event date/source metadata.
    - Gate: credentials are available without committing secrets; AOI geometry
      and event metadata are recorded; fixture data can be generated.
 
@@ -36,7 +34,6 @@ we do not start the next phase while the current phase is failing.
 4. **Phase 3 — baseline detection**
    - Implement preprocessing, forest masks, NDVI baseline detection, vector
      outputs and overlays for Hasdeo.
-   - Add a separate event-change output for the Nepal AOI.
    - Gate: GeoTIFF/overlay/chip outputs exist, tests pass, and visual review
      shows detections in plausible locations.
 
@@ -60,7 +57,7 @@ we do not start the next phase while the current phase is failing.
 
 9. **Phase 8 — API and dashboard integration**
    - Complete the frozen API contract, OpenAPI export, MSW states, dashboard
-     screens, map overlays, Nepal event view, and live/polling fallback.
+     screens, map overlays, and live/polling fallback.
    - Gate: frontend build/tests pass and all contract routes work with mocks.
 
 10. **Phase 9 — scheduler and backfill**
@@ -68,8 +65,7 @@ we do not start the next phase while the current phase is failing.
     - Gate: a scheduled dry run and historical time series complete.
 
 11. **Phase 10 — evaluation**
-    - Compare Hasdeo outputs with independent references and assess Nepal event
-      change qualitatively as a disaster-monitoring demonstration.
+    - Compare Hasdeo outputs with independent references.
     - Gate: `docs/EVALUATION.md` records methods, limitations and results.
 
 12. **Phase 11 — documentation and demo**

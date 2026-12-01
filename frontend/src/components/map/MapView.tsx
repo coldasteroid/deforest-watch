@@ -1,10 +1,9 @@
 import L from 'leaflet';
-import { useEffect, useRef } from 'react';
-import { CircleMarker, GeoJSON, ImageOverlay, LayersControl, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet';
+import { useEffect, useRef, useState } from 'react';
+import { CircleMarker, GeoJSON, ImageOverlay, LayersControl, MapContainer, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { AlertOut, AoiOut, GeoJsonFeatureCollection, RunDetailOut } from '../../api/types';
-import { useUiStore } from '../../store/uiStore';
+import { ALL_REGIONS, useUiStore } from '../../store/uiStore';
 import { TierBadge } from '../alerts/Badges';
-import { nepalEvent } from '../../data/nepalEvent';
 import { AlertPopup } from './AlertPopup';
 
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
@@ -19,6 +18,48 @@ L.Icon.Default.mergeOptions({
 // are the same three steps raised into legibility. Ordering and meaning are
 // unchanged, and the popup still names the tier in text.
 const tierColor = { watch: '#ffa04d', alert: '#ff6b6b', critical: '#ff3b3b' };
+
+/** Track zoom so small detections can be drawn as markers when zoomed out. */
+function useZoomLevel(initial: number) {
+  const [zoom, setZoom] = useState(initial);
+  useMapEvents({ zoomend: (event) => setZoom(event.target.getZoom()) });
+  return zoom;
+}
+
+/** Alert centroids as fixed-pixel dots, for when the map is pulled back.
+ *
+ * Detections start around 0.5 ha, roughly a 70 m square. Once the view covers
+ * more than one AOI that is under a screen pixel, so the polygons disappear
+ * and a region with real clearing looks clean.
+ *
+ * Dismissed alerts are left out. The polygons above still draw them faintly,
+ * which reads correctly when zoomed into one region, but 318 dismissed
+ * Aravalli detections stacked into the largest red cluster on the map at the
+ * zoom where these markers matter.
+ */
+function AlertMarkers({ alerts, onOpenDetails }: {
+  alerts: AlertOut[];
+  onOpenDetails: (alert: AlertOut) => void;
+}) {
+  const zoom = useZoomLevel(11);
+  if (zoom > 12) return null;
+  return (
+    <>
+      {alerts.filter((alert) => alert.status !== 'false_positive').map((alert) => (
+        <CircleMarker
+          key={alert.id}
+          center={[alert.centroid.lat, alert.centroid.lon]}
+          radius={alert.tier === 'critical' ? 7 : alert.tier === 'alert' ? 5 : 4}
+          pathOptions={{ color: tierColor[alert.tier], fillColor: tierColor[alert.tier], fillOpacity: 0.85, weight: 2 }}
+        >
+          <Popup minWidth={232}>
+            <AlertPopup alert={alert} onOpenDetails={onOpenDetails} />
+          </Popup>
+        </CircleMarker>
+      ))}
+    </>
+  );
+}
 
 function FocusAlert({ alerts }: { alerts: AlertOut[] }) {
   const map = useMap();
@@ -42,9 +83,12 @@ function FitSelectedAoi({ aois }: { aois: AoiOut[] }) {
     // Only move when the selection itself changes, so panning and zooming by
     // hand is not undone on every refetch.
     if (!selectedAoiId || flownTo.current === selectedAoiId) return;
-    const aoi = aois.find((item) => item.id === selectedAoiId);
-    if (!aoi) return;
-    const bounds = L.geoJSON(aoi.geometry as never).getBounds();
+    // "All regions" has no single AOI to fly to, so frame every one of them.
+    const geometries = selectedAoiId === ALL_REGIONS
+      ? aois.map((item) => item.geometry)
+      : [aois.find((item) => item.id === selectedAoiId)?.geometry];
+    if (!geometries.length || geometries.some((geometry) => !geometry)) return;
+    const bounds = L.geoJSON(geometries as never).getBounds();
     if (!bounds.isValid()) return;
     flownTo.current = selectedAoiId;
     map.flyToBounds(bounds, { padding: [40, 40], duration: 0.8 });
@@ -80,7 +124,6 @@ export function MapView({
   const showLossOverlay = useUiStore((state) => state.showLossOverlay);
   const showNdvi = useUiStore((state) => state.showNdvi);
   const showForestMask = useUiStore((state) => state.showForestMask);
-  const showNepalEvent = useUiStore((state) => state.showNepalEvent);
   const overlayBounds = latestRun?.overlay_bounds
     ? [
         [latestRun.overlay_bounds[0], latestRun.overlay_bounds[1]],
@@ -95,16 +138,14 @@ export function MapView({
             glaring white rectangle, and it also washes out the detection
             overlays drawn on top of it. The light and satellite layers stay
             available for anyone who wants them. */}
-        <LayersControl.BaseLayer checked name="Dark terrain">
-          <TileLayer
-            attribution="&copy; OpenStreetMap contributors &copy; CARTO"
-            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            subdomains="abcd"
-            maxZoom={20}
-          />
-        </LayersControl.BaseLayer>
-        <LayersControl.BaseLayer name="Satellite">
-          <TileLayer attribution="Tiles &copy; Esri" url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+        {/* Satellite is the default rather than CARTO's dark basemap, which
+            now answers unkeyed requests with a tile that reads "API KEY
+            REQUIRED" -- 2.5 KB of watermark instead of a map, tiled across
+            the whole viewport. Esri World Imagery needs no key, is dark
+            enough for this theme, and shows standing forest against cleared
+            ground directly, which is what the detections are drawn over. */}
+        <LayersControl.BaseLayer checked name="Satellite">
+          <TileLayer attribution="Tiles &copy; Esri" url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" maxZoom={19} />
         </LayersControl.BaseLayer>
         <LayersControl.BaseLayer name="OpenStreetMap">
           <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
@@ -153,19 +194,7 @@ export function MapView({
       {showForestMask && forestMaskUrl && overlayBounds && (
         <ImageOverlay url={forestMaskUrl} bounds={overlayBounds} opacity={Math.min(0.45, opacity / 100)} />
       )}
-      {showNepalEvent && (
-        <CircleMarker
-          center={[nepalEvent.coordinates[1], nepalEvent.coordinates[0]]}
-          radius={10}
-          pathOptions={{ color: '#b45309', fillColor: '#f59e0b', fillOpacity: 0.75, dashArray: '4 4' }}
-        >
-          <Popup>
-            <strong>{nepalEvent.name}</strong><br />
-            {nepalEvent.date} · {nepalEvent.type}<br />
-            <small>{nepalEvent.geometryStatus}. Separate from Hasdeo deforestation totals.</small>
-          </Popup>
-        </CircleMarker>
-      )}
+      {showAlerts && <AlertMarkers alerts={alerts} onOpenDetails={onOpenAlert} />}
       <FocusAlert alerts={alerts} />
     </MapContainer>
   );

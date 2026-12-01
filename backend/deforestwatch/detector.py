@@ -93,22 +93,44 @@ def _polygon(component: np.ndarray, shape: tuple[int, int], bounds: tuple[float,
     return [[point(x0, y0), point(x1, y0), point(x1, y1), point(x0, y1), point(x0, y0)]]
 
 
+#: An index change at or above this is drawn at full strength. The detection
+#: threshold is 0.2, so a clearing saturates and smaller real movement still
+#: shows as a gradient rather than being flattened to the same colour.
+CHANGE_FULL_SCALE = 0.30
+
+#: Below this, change is not drawn at all. Two cloud-free composites of
+#: unchanged ground still differ by a few hundredths from sun angle, sensor
+#: noise and co-registration, and that floor covers the whole scene.
+CHANGE_DEADBAND = 0.08
+
+
 def _png(array: np.ndarray, rgba: bool = False) -> bytes:
     if rgba:
         image = Image.fromarray(array.astype(np.uint8), "RGBA")
     else:
-        # NDVI change: red = loss, green = gain, gray = no change.
-        norm = np.clip((array + 1) / 2, 0, 1)
-        rgb = np.zeros((*array.shape, 3), dtype=np.uint8)
+        # NDVI change: red = loss, green = gain, transparent = no real change.
+        #
+        # This used to paint every pixel by the *sign* of the change -- any
+        # value above zero full red, anything below it full green, grey only
+        # at exactly zero. No pixel of real imagery is ever exactly zero, so
+        # the layer came out as an opaque red/green speckle covering the whole
+        # scene: 27% red and 58% green over Hasdeo, hiding the imagery beneath
+        # it and carrying no information about how much anything moved.
+        #
+        # Alpha now scales with magnitude, so the eye reads strength of change
+        # and unchanged ground stays see-through.
+        magnitude = np.nan_to_num(np.abs(array), nan=0.0)
+        strength = np.clip((magnitude - CHANGE_DEADBAND) / (CHANGE_FULL_SCALE - CHANGE_DEADBAND), 0, 1)
         loss = array > 0
-        rgb[:] = (150, 150, 150)
-        rgb[loss] = np.stack((np.full(loss.sum(), 210), np.full(loss.sum(), 50), np.full(loss.sum(), 50)), axis=1)
-        gain = array < 0
-        rgb[gain] = np.stack((np.full(gain.sum(), 40), np.full(gain.sum(), 160), np.full(gain.sum(), 80)), axis=1)
-        image = Image.fromarray(rgb, "RGB")
-    out = io.BytesIO()
-    image.save(out, format="PNG", optimize=True)
-    return out.getvalue()
+        out = np.zeros((*array.shape, 4), dtype=np.uint8)
+        out[..., 0] = np.where(loss, 220, 40)
+        out[..., 1] = np.where(loss, 45, 170)
+        out[..., 2] = np.where(loss, 50, 80)
+        out[..., 3] = (strength * 255).astype(np.uint8)
+        image = Image.fromarray(out, "RGBA")
+    out_buffer = io.BytesIO()
+    image.save(out_buffer, format="PNG", optimize=True)
+    return out_buffer.getvalue()
 
 
 def compare(before: Raster, after: Raster, *, threshold: float = 0.2, min_pixels: int = 25,

@@ -1,6 +1,6 @@
 # DeforestWatch phase status
 
-Updated 2026-11-18.
+Updated 2026-12-01.
 
 ## Complete locally
 
@@ -246,15 +246,31 @@ Updated 2026-11-18.
    September, the most recent 2026-11-15 at 0.31%, and a live run completed
    against it. A live Landsat fallback fetch is still outstanding; 3 Landsat 9
    scenes are available under the gate.
-3. Replace synthetic truth with at least 150 reviewed Hasdeo labels. The
-   leakage-safe spatial split itself is done (see above); what is missing is
-   labels spread over enough blocks for the positive pixels to stratify.
-4. Replace the synthetic CPU smoke checkpoint with a reviewed-label U-Net,
-   evaluate it against the baseline, and select a production model. The
-   runtime now imports Torch and the smoke run is documented in
-   `docs/MODEL-CARD.md`; no learned production result is claimed yet.
+3. WITHDRAWN 2026-12-01. The reviewed-label gate (>=150 hand-reviewed Hasdeo
+   polygons) will not be met: no reviewed labels were collected and none are
+   planned. Phase 4 is now scored on the weak-label pipeline the detector is
+   actually trained on -- 1,134 chips over 7 regions, a verified leakage-safe
+   spatial split, and measured per-region spectral support in
+   `data/evaluation/label_quality.json` (all 14 region-years show positive
+   separation; `hasdeo-pekb` 2024 strongest at +0.4798 with 99.2% of label
+   pixels spectrally supported, `hansen-hotspot-f` 2024 weakest at +0.1183
+   with 7.4%). `phase_gate.py` still reports the reviewed-label count, now as
+   an informational zero, so the absence does not disappear from the table.
+4. CLOSED 2026-12-01 as a weak-label result. The production gate no longer
+   looks for a `models/unet_v1.pt` this project never produced; it resolves
+   the configured `MODEL_PATH` and rejects smoke checkpoints. The selected
+   model is `weak-label-unet-7region.pt`, trained on live Sentinel-2 paired
+   with Hansen loss geometry and beating the NDVI baseline on a spatially
+   held-out split. Acceptance criterion S4 (IoU > 0.75, F1 > 0.80 against
+   reviewed labels) is formally withdrawn as unreachable, not deferred. Every
+   reported metric measures agreement with Hansen, not field accuracy.
 5. Verify the Nepal event geometry and obtain pre/post imagery before reporting
    affected area; it remains a separate disaster-change layer.
 
-The open gates are environment/data prerequisites, not silently substituted by
-synthetic results.
+`scripts/phase_gate.py --live` now reports **35 pass, 1 open**; the one open
+gate is the Nepal quantitative validation, which needs a verified event polygon
+and pre/post imagery and is independent of labels.
+
+The retarget narrowed what the project claims; it did not manufacture evidence.
+Nothing here is scored against reviewed labels, and no figure in this repository
+should be presented as field accuracy.

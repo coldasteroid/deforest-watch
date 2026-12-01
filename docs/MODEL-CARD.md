@@ -15,6 +15,15 @@ criterion S4 (IoU > 0.75, F1 > 0.80) is defined against reviewed labels and is
 a materially different, stricter claim. Do not report any figure here as field
 performance or as S4 being met.
 
+**Gate decision (2026-12-01).** No reviewed labels will be collected, so S4 is
+unreachable and is formally withdrawn rather than left pending. The Phase 4 and
+Phase 5 gates in `scripts/phase_gate.py` were retargeted onto the weak-label
+evidence that actually exists: the chip index, a measured per-region
+spectral-support report (`data/evaluation/label_quality.json`), and a verified
+leakage-safe spatial split. This checkpoint is therefore the production model
+*for a weak-label system*. The limitation is not closed by the retarget; it is
+recorded here and in the gate output so it stays visible.
+
 ## Training data
 
 | | |

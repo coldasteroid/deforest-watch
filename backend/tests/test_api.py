@@ -55,3 +55,16 @@ def test_compare_route_returns_overlay_urls():
     body = response.json()
     assert body["overlay_url"].startswith("/api/compare/")
     assert client.get(body["overlay_url"]).headers["content-type"] == "image/png"
+
+
+def test_literal_alert_routes_are_declared_before_the_uuid_route():
+    """`/api/alerts/export.csv` must not be swallowed by `/api/alerts/{alert_id}`.
+
+    FastAPI matches routes in declaration order, so a parameterised path
+    declared first captures "export.csv" as an alert id and answers 422. The
+    CSV export silently stopped working that way, with no error anywhere but
+    the client's status code.
+    """
+    paths = [route.path for route in app.routes if getattr(route, "path", "").startswith("/api/alerts")]
+    assert "/api/alerts/export.csv" in paths and "/api/alerts/{alert_id}" in paths
+    assert paths.index("/api/alerts/export.csv") < paths.index("/api/alerts/{alert_id}")

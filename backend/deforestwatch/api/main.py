@@ -583,6 +583,19 @@ def list_alerts(aoi_id: UUID | None = None, tier: str | None = None,
     return {"items": items, "total": total}
 
 
+@app.get("/api/alerts/export.csv")
+def export_alerts_csv(session: Session = Depends(db_session)) -> Response:
+    lines = ["alert_id,aoi,tier,status,area_ha,confidence,ndvi_drop_mean,centroid_lat,centroid_lon,detected_at,run_id,times_seen,sms_sent,emails_sent"]
+    for alert in session.query(Alert).order_by(Alert.detected_at.desc()).all():
+        item = _alert_out(alert, session)
+        lines.append(",".join(str(value) for value in [
+            item["id"], item["aoi_name"], item["tier"], item["status"], item["area_ha"],
+            item["confidence"], item["ndvi_drop_mean"], item["centroid"]["lat"], item["centroid"]["lon"],
+            item["detected_at"], item["run_id"], item["times_seen"], item["deliveries"]["sms"], item["deliveries"]["email"],
+        ]))
+    return Response("\n".join(lines) + "\n", media_type="text/csv")
+
+
 @app.get("/api/alerts/{alert_id}")
 def get_alert(alert_id: UUID, session: Session = Depends(db_session)) -> dict:
     alert = session.get(Alert, alert_id)
@@ -605,19 +618,6 @@ def get_alert(alert_id: UUID, session: Session = Depends(db_session)) -> dict:
             "created_at": item.created_at.isoformat() if item.created_at else None,
         } for item in feedback_rows],
     }
-
-
-@app.get("/api/alerts/export.csv")
-def export_alerts_csv(session: Session = Depends(db_session)) -> Response:
-    lines = ["alert_id,aoi,tier,status,area_ha,confidence,ndvi_drop_mean,centroid_lat,centroid_lon,detected_at,run_id,times_seen,sms_sent,emails_sent"]
-    for alert in session.query(Alert).order_by(Alert.detected_at.desc()).all():
-        item = _alert_out(alert, session)
-        lines.append(",".join(str(value) for value in [
-            item["id"], item["aoi_name"], item["tier"], item["status"], item["area_ha"],
-            item["confidence"], item["ndvi_drop_mean"], item["centroid"]["lat"], item["centroid"]["lon"],
-            item["detected_at"], item["run_id"], item["times_seen"], item["deliveries"]["sms"], item["deliveries"]["email"],
-        ]))
-    return Response("\n".join(lines) + "\n", media_type="text/csv")
 
 
 @app.get("/api/alerts.geojson")

@@ -204,11 +204,44 @@ Before selecting a learned model, the project must:
    and known cloud/season/fire limitations in a model card; and
 5. independently review representative false positives and false negatives.
 
-## Nepal case
+## Withdrawn: the Nepal disaster case (negative result, 2026-12-01)
 
-The Rasuwa/Bhote Koshi event is evaluated qualitatively as a separate
-disaster-change demonstration. Its debris, flood, avalanche, and landslide
-signals must not enter Hasdeo hectares or Hasdeo deforestation labels. Affected
-area will not be reported until the approximate event marker in
-`data/validation/nepal_bhotekoshi_2026.geojson` is replaced or confirmed with
-verified pre/post imagery and impact polygons.
+The secondary case study -- the 26 August 2026 Rasuwa / Bhote Koshi ice-rock
+avalanche and debris-flood cascade -- was removed from the project because the
+event could not be detected at the geometry on record. The attempt and its
+result are kept here so the removal is a documented finding rather than a
+silent deletion.
+
+Method. Sentinel-2 `S2_SR_HARMONIZED` median composites, NDVI difference,
+change counted only where the pre-composite was vegetated (NDVI >= 0.3). Two
+window pairs were tested: the same post-monsoon window a year apart
+(2025-10/11 against 2026-10/11), which controls for snow and phenology, and a
+tight pair straddling the event date (2026-07-25..08-26 against
+2026-08-27..10-05). Imagery was not the limitation: 21 and 25 scenes under the
+20% cloud gate for the annual pair, including a 0.04% scene on 2026-10-26.
+
+Findings.
+
+1. Nothing at the recorded location. The nearest change of 2 ha or more lay
+   5.9 km from the event marker; the marker itself was clean. Inside the
+   228 km2 AOI the detected patches were pressed against its western boundary,
+   so the AOI had been drawn in the wrong place.
+2. No debris corridor. Widening the search to 85.20-85.75 E, 28.05-28.50 E
+   returned 86 patches totalling 1,753 ha scattered across 55 x 45 km at
+   elevations from 1,152 m to 4,250 m. A debris flood is a connected strip
+   along a river; change at 4,250 m is the snow line.
+3. The windows contradict the event date. The 6-week pair straddling 26 August
+   and the 12-month pair returned the same dominant patches at similar areas
+   (294 against 329 ha; 146 against 181 ha). A change caused on 26 August
+   cannot produce near-identical areas in a 6-week and a 12-month comparison.
+   The monsoon "pre" composite is a median of only 4 scenes under 60% cloud,
+   which manufactures NDVI drops from cloud and terrain shadow.
+
+Conclusion. The signal cannot be attributed to the event, and the recorded
+geometry was an unverified point marker with "medium" location confidence.
+Rather than report an unattributable 1,753 ha, the case study, its AOI, its
+metadata and its dashboard layer were removed. `detect/event_change.py` is
+kept as a generic pre/post change detector with its own tests; it carries no
+disaster claim. Reviving this case would need an official event polygon and a
+cloud-free pre-event scene from within days of 26 August 2026, neither of
+which this project has.

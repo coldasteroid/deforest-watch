@@ -16,9 +16,7 @@ python scripts\verify_contract.py
 python scripts\phase_gate.py
 ```
 
-The environment report must not print secret contents. An approximate Nepal
-event marker is expected until the event impact polygons are independently
-verified.
+The environment report must not print secret contents.
 
 ## 2. Fixture smoke path
 

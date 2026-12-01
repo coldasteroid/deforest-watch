@@ -69,10 +69,9 @@ def main() -> int:
         },
         "torch": {"package_present": importlib.util.find_spec("torch") is not None, "importable": _importable("torch")},
         "hasdeo_fixture": {"present": (ROOT / "data" / "demo" / "hasdeo-pekb").exists()},
-        "nepal_event": _aoi_check(ROOT / "data" / "validation" / "nepal_bhotekoshi_2026.geojson"),
     }
     print(json.dumps(checks, indent=2))
-    required = [checks["python"]["supported"], checks["node"]["present"], checks["hasdeo_fixture"]["present"], checks["nepal_event"]["present"]]
+    required = [checks["python"]["supported"], checks["node"]["present"], checks["hasdeo_fixture"]["present"]]
     if args.live:
         required.extend([checks["postgres"]["reachable"], checks["gee"]["secret_present"], checks["gee"]["package_importable"]])
     return 0 if all(required) else 1

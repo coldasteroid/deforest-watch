@@ -4,9 +4,9 @@ Updated 2026-12-01.
 
 ## Complete locally
 
-- Phase 0 documentation: Hasdeo scope, separate Nepal disaster case,
-  approximate Rasuwa/Bhote Koshi event marker, and inactive seed AOI are
-  recorded.
+- Phase 0 documentation: Hasdeo scope and seed AOIs are recorded. The
+  secondary Nepal disaster case was withdrawn on 2026-12-01 as undetectable;
+  the negative result is recorded in `docs/EVALUATION.md`.
 - Phase 1 code foundation: settings, contracts, geospatial helpers, ORM,
   migration, seed scripts, CLI, and API tests.
 - Phase 2 ingestion: cached fixture ingestion, Sentinel-2/Landsat collection
@@ -34,12 +34,11 @@ Updated 2026-12-01.
   API persistence; notifications remain disabled by default and report missing
   providers explicitly if enabled without adapters.
 - Phase 8 frontend smoke path: AOI CRUD/drawing/run controls, alert primitives,
-  Nepal case-study card, tests, production build, and backend contract support
+  tests, production build, and backend contract support
   for alert filters, subscriber links, feedback/delivery detail, and metrics
   timeseries. The MSW-backed API client contract tests now cover reads and
   authenticated feedback writes; `docs/openapi.json` is exported with 26
-  paths, and `scripts/verify_contract.py` verifies the inventory. The Nepal
-  event is also rendered as a separately toggled approximate map layer. Alert
+  paths, and `scripts/verify_contract.py` verifies the inventory. Alert
   region, date, severity, status, and text-search controls are wired through
   the frontend and mock/backend filters. AOI detail now derives last-run and
   alert-count fields from persisted records. A global dependency-health
@@ -196,7 +195,7 @@ Updated 2026-12-01.
   data remains the fallback for database-backed dashboard records.
 - `scripts/phase_gate.py` now emits machine-readable pass/open results for all
   phases and keeps fixture evidence separate from live Earth Engine/PostGIS,
-  reviewed-label, model, and Nepal-validation gates.
+  reviewed-label and model gates.
 - The pipeline/backfill summary now records summed detection hectares, and
   `scripts/compare_published_area.py` produces a fixture-labelled annual
   comparison table without presenting it as accuracy evidence.
@@ -264,12 +263,19 @@ Updated 2026-12-01.
    held-out split. Acceptance criterion S4 (IoU > 0.75, F1 > 0.80 against
    reviewed labels) is formally withdrawn as unreachable, not deferred. Every
    reported metric measures agreement with Hansen, not field accuracy.
-5. Verify the Nepal event geometry and obtain pre/post imagery before reporting
-   affected area; it remains a separate disaster-change layer.
+5. WITHDRAWN 2026-12-01. The Nepal disaster case is removed from the project.
+   The event could not be detected at the recorded geometry: no change within
+   5.9 km of the event marker, 1,753 ha scattered over 55 x 45 km at
+   elevations up to 4,250 m rather than a debris corridor, and a 6-week window
+   straddling the event date returning the same patches as a 12-month window,
+   which no single-day event can produce. `docs/EVALUATION.md` records the
+   method and the numbers. The generic pre/post change detector is kept; the
+   AOI, metadata, dashboard layer and case-study document are gone.
 
-`scripts/phase_gate.py --live` now reports **35 pass, 1 open**; the one open
-gate is the Nepal quantitative validation, which needs a verified event polygon
-and pre/post imagery and is independent of labels.
+`scripts/phase_gate.py --live` now reports **33 pass, 0 open**. Every gate the
+project still makes a claim against is closed; the two gates that could not be
+met honestly -- reviewed labels (S4) and the Nepal quantitative validation --
+are recorded as withdrawn, not pending.
 
 The retarget narrowed what the project claims; it did not manufacture evidence.
 Nothing here is scored against reviewed labels, and no figure in this repository

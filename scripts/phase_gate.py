@@ -125,21 +125,15 @@ def production_model() -> tuple[Path | None, str]:
 def phase_checks(live: bool) -> dict[str, list[dict[str, Any]]]:
     seed = load_json(ROOT / "data" / "aoi" / "seed_aois.geojson") or {}
     features = seed.get("features", [])
-    nepal = next((f for f in features if f.get("properties", {}).get("slug") == "nepal-bhotekoshi-2026"), None)
     backfill = load_json(ROOT / "data" / "backfill" / "hasdeo-pekb.json") or []
     labels = reviewed_label_count()
     chips, regions, leakage_safe = weak_label_dataset()
     label_quality = load_json(ROOT / "data" / "evaluation" / "label_quality.json") or []
     model, model_detail = production_model()
-    nepal_metadata = load_json(ROOT / "data" / "validation" / "nepal_bhotekoshi_2026.geojson") or {}
-    nepal_geometry_verified = nepal_metadata.get("metadata", {}).get("geometry_status") == "verified"
-    nepal_imagery = (ROOT / "data" / "validation" / "nepal_pre_post").exists()
 
     phases: dict[str, list[dict[str, Any]]] = {
         "0": [
             result("hasdeo_fixture", (ROOT / "backend" / "deforestwatch" / "ingest" / "fixture.py").is_file(), "repeatable fixture backend present"),
-            result("nepal_event_metadata", (ROOT / "data" / "validation" / "nepal_bhotekoshi_2026.geojson").is_file(), "Nepal event metadata file present"),
-            result("nepal_seed_aoi", nepal is not None and nepal.get("properties", {}).get("active") is False, "Nepal AOI is recorded separately and inactive until verified"),
             result("earth_engine", gee_ready(), "authenticated Earth Engine client" if gee_ready() else "service-account/project not configured"),
             result("postgis", database_ready(), "PostGIS connection" if database_ready() else "database credentials or PostGIS unavailable"),
         ],
@@ -153,7 +147,7 @@ def phase_checks(live: bool) -> dict[str, list[dict[str, Any]]]:
         ],
         "3": [
             result("detection_pipeline", (ROOT / "backend" / "deforestwatch" / "detect" / "baseline_ndvi.py").is_file(), "Hasdeo baseline detector present"),
-            result("nepal_event_detector", (ROOT / "backend" / "deforestwatch" / "detect" / "event_change.py").is_file(), "separate disaster-change detector present"),
+            result("event_change_detector", (ROOT / "backend" / "deforestwatch" / "detect" / "event_change.py").is_file(), "generic pre/post change detector present"),
         ],
         "4": [
             result("weak_label_dataset", chips > 0 and regions > 0 and leakage_safe,
@@ -199,7 +193,6 @@ def phase_checks(live: bool) -> dict[str, list[dict[str, Any]]]:
         "10": [
             result("evaluation_document", (ROOT / "docs" / "EVALUATION.md").is_file(), "evaluation methods documented"),
             result("evaluation_tools", all((ROOT / "scripts" / name).is_file() for name in ("compare_hansen.py", "compare_dist_alert.py", "compare_published_area.py", "evaluate_generalisation.py")), "comparison entry points present"),
-            result("nepal_quantitative_validation", nepal_geometry_verified and nepal_imagery, "verified event polygon and pre/post imagery present" if nepal_geometry_verified and nepal_imagery else "requires verified event polygon and pre/post imagery"),
         ],
         "11": [
             result("root_readme", (ROOT / "README.md").is_file(), "root README present"),

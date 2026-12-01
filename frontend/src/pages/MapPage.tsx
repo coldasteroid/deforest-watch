@@ -1,4 +1,4 @@
-import { AlertTriangle, SlidersHorizontal, WifiOff } from 'lucide-react';
+import { SlidersHorizontal, WifiOff } from 'lucide-react';
 import { useEffect } from 'react';
 import { useAois } from '../hooks/useAois';
 import { useAlertGeoJson, useAlerts } from '../hooks/useAlerts';
@@ -10,7 +10,6 @@ import { RunStatusBadge } from '../components/alerts/Badges';
 import { MapView, SeverityLegend } from '../components/map/MapView';
 import { EmptyState, ErrorState, LoadingState } from '../components/shared/State';
 import { fmtDateTime, maybe } from '../utils/format';
-import { nepalEvent } from '../data/nepalEvent';
 
 export function MapPage() {
   const aois = useAois();
@@ -82,7 +81,6 @@ export function MapPage() {
             ['showLossOverlay', 'Loss overlay'],
             ['showNdvi', 'NDVI difference'],
             ['showForestMask', 'Forest mask'],
-            ['showNepalEvent', 'Nepal disaster case'],
           ].map(([key, label]) => (
             <label key={key} className="mb-2 flex items-center justify-between gap-3 text-sm">
               {label}
@@ -116,14 +114,6 @@ export function MapPage() {
               No cached composite for this region; the imagery layers are off. The newest one covers {liveSnapshot.data.aoi_name}.
             </div>
           )}
-        </div>
-        <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          <div className="flex items-center gap-2 font-semibold"><AlertTriangle size={15} /> Separate disaster case study</div>
-          <div className="mt-2 font-medium">{nepalEvent.name}</div>
-          <div className="mt-1 text-xs">{nepalEvent.date} · {nepalEvent.type}</div>
-          <div className="mt-1 text-xs text-amber-900">{nepalEvent.location}</div>
-          <div className="mt-2 text-xs">{nepalEvent.geometryStatus}. This is not included in Hasdeo deforestation totals.</div>
-          <a className="mt-2 inline-block text-xs font-medium underline" href={nepalEvent.sourceUrl} target="_blank" rel="noreferrer">Event source</a>
         </div>
         {!ws.connected && <div className="mt-4 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900"><WifiOff size={15} /> Live updates unavailable; polling every 30s.</div>}
       </aside>

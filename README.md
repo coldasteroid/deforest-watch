@@ -2,9 +2,7 @@
 
 DeforestWatch monitors forest clearing in the Hasdeo Aranya / PEKB region of
 Chhattisgarh using Sentinel-2/Landsat imagery, an NDVI baseline, and a U-Net
-detector. The repository also contains a separate disaster-change case study
-for the 26 August 2026 Rasuwa / Bhote Koshi ice-rock avalanche and debris-flood
-cascade in Nepal. Nepal event change is never counted as Hasdeo deforestation.
+detector.
 
 ## Quick start
 
@@ -80,7 +78,6 @@ python -m deforestwatch.worker --once
 - [API contract](docs/01-API-CONTRACT.md)
 - [Backend specification](docs/02-BACKEND-SPEC.md)
 - [Frontend specification](docs/03-FRONTEND-SPEC.md)
-- [Nepal case study](docs/NEPAL-CASE-STUDY.md)
 - [Setup](docs/SETUP.md)
 - [Demo script](docs/DEMO.md)
 
